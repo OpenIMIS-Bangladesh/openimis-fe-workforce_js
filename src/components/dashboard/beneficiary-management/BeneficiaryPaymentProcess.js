@@ -42,7 +42,7 @@ const BeneficiaryPaymentProcess = () => {
 
   const modulesManager = useModulesManager();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [data, setData] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
   const [factories, setFactories] = useState([]);
@@ -110,9 +110,9 @@ const BeneficiaryPaymentProcess = () => {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, [dispatch, modulesManager]);
+  // useEffect(() => {
+  //   loadData();
+  // }, [dispatch, modulesManager]);
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
