@@ -79,6 +79,8 @@ const BeneficiaryPaymentProcess = () => {
   };
 
   const loadData = async () => {
+    setSelectedBeneficiary(null);
+    setSelectedIds([]);
     setLoading(true);
     try {
       dispatch(fetchWorkforceFactoriesSummary(modulesManager, [])).then((res) => setFactories(res?.payload?.data?.workforceEmployerFactories?.edges || []));
@@ -144,9 +146,6 @@ const BeneficiaryPaymentProcess = () => {
 
   const handleApprove = async (ids) => {
     if (!ids?.length) return;
-    console.log("Approving IDs:", ids);
-    console.log("month IDs:", filters.month);
-    console.log("year IDs:", filters.year);
     await dispatch(createWorkforceEisPaymentStage(ids, filters.month, filters.year));
     loadData();
   };
@@ -299,11 +298,6 @@ const BeneficiaryPaymentProcess = () => {
                 }
                 if (decrementMonth !== null) {
                   decrementYearMonth = Number(decrementMonth.year.toString() + decrementMonth.month.toString().padStart(2, "0"));
-                }
-                if (incrementYearMonth > 0 || decrementYearMonth > 0) {
-                  console.log("incrementMonth", incrementYearMonth);
-                  console.log("decrementMonth", decrementYearMonth);
-                  console.log("filterYearMonth", filterYearMonth);
                 }
 
                 if (filterYearMonth < incrementYearMonth) {

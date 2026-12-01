@@ -74,6 +74,8 @@ const BeneficiaryProcessedPaymentList = () => {
   });
 
   const loadData = async () => {
+    setSelectedIds([]);
+    setPendingApproveIds([]);
     setLoading(true);
     try {
       dispatch(fetchWorkforceFactoriesSummary(modulesManager, [])).then((res) => setFactories(res?.payload?.data?.workforceEmployerFactories?.edges || []));
