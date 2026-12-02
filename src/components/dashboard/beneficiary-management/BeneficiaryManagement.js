@@ -114,6 +114,8 @@ const BeneficiaryManagement = () => {
   // 1. Updated Fetching Logic to accept filter parameters
   const loadData = async () => {
     setLoading(true);
+    setSelectedIds([]); // Clear selected IDs on new data load
+    setSelectedBeneficiary(null); // Clear selected beneficiary on new data load
     try {
       // Pass the filter state directly to the backend action
       dispatch(fetchWorkforceFactoriesSummary(modulesManager, [])).then(factoryRes => {
