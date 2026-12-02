@@ -254,7 +254,7 @@ const DeadlyGrantForm = ({ workforceFactoryId, organizationType, selectedApplica
         factory:
           formData?.factory ||
           formData?.employeeFactory?.id ||
-          employeeData.factory ||
+          employeeData?.factory ||
           formData?.workforceEmployee?.factory?.id ||
           parsedApplicationData?.employeeFactory ||
           workforceFactoryId ||
