@@ -59,7 +59,7 @@ export const forwardToAssociation = async ({
         status: "ERROR",
         message: "দুর্ঘটনার তথ্য ফর্মটি পূরণ করুন।",
       });
-      return;
+      return false;
     }
 
     // Now proceed with the loop (documents, etc.)
@@ -112,7 +112,7 @@ export const forwardToAssociation = async ({
           status: "ERROR",
           message: "অনুগ্রহ করে সমস্ত নথি যাচাই করুন",
         });
-        return;
+        return false;
       }
 
       const updateApplicationData = {
@@ -174,12 +174,14 @@ export const forwardToAssociation = async ({
       status: "SUCCESS",
       message: "সাবমিশন সফল হয়েছে!",
     });
+    return true;
   } catch (error) {
     console.error("Forward to association failed:", error);
     setServerResponse?.({
       status: "ERROR",
       message: "সাবমিশন ব্যর্থ হয়েছে!",
     });
+    return false;
   }
 };
 

@@ -172,7 +172,7 @@ const MedicalAssistanceForm = ({
       id: parsedApplicationData?.id || "",
       workforceEmployee: {
         id: employeeData?.id || reduxState.core.user.id || "",
-        organization: employeeData.organization,
+        organization: employeeData?.organization||"",
         nameEn: employeeData.firstNameEn || "",
         nameBn: employeeData.firstNameBn || "",
         lastNameEn: " ",
