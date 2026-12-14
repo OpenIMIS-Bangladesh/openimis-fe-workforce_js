@@ -22,6 +22,7 @@ import EditIcon from "@material-ui/icons/Edit";
 import { MODULE_NAME } from "../../constants";
 import { fetchFactoryEmployee, fetchWorkforceEmployeesSummary } from "../../actions";
 import WorkforceEmployeeFilter from "./WorkforceEmployeeFilter";
+import { safeDecodeId } from "../../utils/utils";
 
 const styles = (theme) => ({
   paper: {
@@ -93,7 +94,7 @@ class WorkforceEmployeeSearcher extends Component {
     const { showHistoryFilter } = this.state;
     const {loggedInUserId} = this.props
     this.setState({ displayVersion: showHistoryFilter });
-    this.props.fetchFactoryEmployee(this.props.modulesManager, [`relatedUser_Id: "${encodeId(this.props.modulesManager, "InteractiveUserGQLType", loggedInUserId)}"`]).then((res) => {
+    this.props.fetchFactoryEmployee(this.props.modulesManager, [`relatedUser_Id: "${safeDecodeId(loggedInUserId)}"`]).then((res) => {
             const edges = res?.payload?.data?.workforceEmployerEmployees?.edges || [];
             const node = edges[0]?.node;
             const factoryId = node?.workforceFactory || null;
