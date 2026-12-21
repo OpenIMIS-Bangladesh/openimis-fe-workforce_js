@@ -75,6 +75,31 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+const ALLOWED_EXTENSIONS = [
+  ".pdf",
+  // ".doc",
+  // ".docx",
+  ".png",
+  ".jpg",
+  ".jpeg",
+];
+
+const isValidFileExtension = (file) => {
+  const fileName = file?.name?.toLowerCase() || "";
+  return ALLOWED_EXTENSIONS.some((ext) => fileName.endsWith(ext));
+};
+
+const validateFile = (file) => {
+  if (!isValidFileExtension(file)) {
+    return {
+      code: "file-invalid-type",
+      message: "Only PDF, PNG, JPG and JPEG files are allowed.",
+    };
+  }
+
+  return null;
+};
+
 const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, documentType, documentProp, uploadedBy }) => {
   const classes = useStyles();
   const dispatch = useDispatch();
@@ -188,6 +213,11 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
     formData.append("file", file);
     formData.append("name", file.name);
 
+    if (!isValidFileExtension(file)) {
+      alert(`Unsupported file format: ${file.name}`);
+      return null;
+    }
+
     try {
       const response = await fetch("/api/workforce/document/upload", {
         method: "POST",
@@ -277,7 +307,23 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
       if (isUploading || acceptedFiles.length === 0) return;
 
       const MAX_SIZE_BYTES = 50 * 1024 * 1024; // 50MB
-      const validFiles = acceptedFiles.filter(file => file.size <= MAX_SIZE_BYTES);
+      const validFiles = acceptedFiles.filter((file) => {
+        if (!isValidFileExtension(file)) {
+          alert(`Invalid file format: ${file.name}`);
+          return false;
+        }
+
+        if (file.size > MAX_SIZE_BYTES) {
+          alert(`File size exceeds 50MB limit: ${file.name}`);
+          return false;
+        }
+
+        return true;
+      });
+
+      if (validFiles.length === 0) {
+        return;
+      }
       if (validFiles.length === 0) {
         alert("File size exceeds 50MB limit."); // Replace with your app's toast/snackbar notification if preferred
         return;
@@ -437,21 +483,29 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
   const { getRootProps, getInputProps } = useDropzone({
     onDrop,
     multiple: false,
+
+    validator: validateFile,
+
     onDropRejected: (fileRejections) => {
-      const isTooLarge = fileRejections.some(rejection => 
-        rejection.errors.some(error => error.code === "file-too-large")
-      );
-      if (isTooLarge) {
-        alert("File size exceeds 50MB limit.");
-      }
+      fileRejections.forEach(({ file, errors }) => {
+        errors.forEach((error) => {
+          if (error.code === "file-invalid-type") {
+            alert(`Invalid file format: ${file.name}`);
+          } else if (error.code === "file-too-large") {
+            alert("File size exceeds 50MB limit.");
+          }
+        });
+      });
     },
+
     maxSize: 50 * 1024 * 1024,
+
     accept: {
       "application/pdf": [".pdf"],
       "application/msword": [".doc"],
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
       "image/png": [".png"],
-      "image/jpeg": [".jpg", ".jpeg"]
+      "image/jpeg": [".jpg", ".jpeg"],
     },
   });
 
@@ -497,7 +551,7 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
           <input
             id="cameraCaptureInput"
             type="file"
-            accept="image/png,image/jpeg,image/jpg"
+            accept=".png,.jpg,.jpeg"
             capture="environment"
             style={{ display: "none" }}
             onChange={(e) => {
