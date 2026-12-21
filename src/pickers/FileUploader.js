@@ -306,7 +306,8 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
           if (res) uploadedResponses.push(res);
         }
 
-        const mergedFiles = syncFilesWithState([...(filesRef.current || []), ...uploadedResponses]);
+        // const mergedFiles = syncFilesWithState([...(filesRef.current || []), ...uploadedResponses]);
+        const mergedFiles = syncFilesWithState(uploadedResponses.slice(-1));
 
         if (onFileChange) {
           onFileChange(fieldKey, {
@@ -345,7 +346,8 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
           try {
             const uploadedFile = await uploadFileToApi(croppedFile);
             if (uploadedFile) {
-              const mergedFiles = syncFilesWithState([...(filesRef.current || []), uploadedFile]);
+              // const mergedFiles = syncFilesWithState([...(filesRef.current || []), uploadedFile]);
+              const mergedFiles = syncFilesWithState([uploadedFile]);
               if (onFileChange) {
                 onFileChange(fieldKey, {
                   files: mergedFiles,
@@ -415,7 +417,8 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
 
       const uploadedFile = await uploadFileToApi(file);
       if (uploadedFile) {
-        const mergedFiles = syncFilesWithState([...(filesRef.current || []), uploadedFile]);
+        // const mergedFiles = syncFilesWithState([...(filesRef.current || []), uploadedFile]);
+        const mergedFiles = syncFilesWithState([uploadedFile]);
         if (onFileChange) {
           onFileChange(fieldKey, {
             files: mergedFiles,
@@ -448,8 +451,7 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
       "application/msword": [".doc"],
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
       "image/png": [".png"],
-      "image/jpeg": [".jpg", ".jpeg"],
-      "image/gif": [".gif"],
+      "image/jpeg": [".jpg", ".jpeg"]
     },
   });
 
@@ -495,7 +497,7 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
           <input
             id="cameraCaptureInput"
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/jpg"
             capture="environment"
             style={{ display: "none" }}
             onChange={(e) => {
@@ -592,7 +594,7 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
                     id={`additionalFileInput-${fieldKey}-${index}`}
                     type="file"
                     hidden
-                    accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif"
+                    accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
                     onChange={(e) => {
                       if (e.target.files && e.target.files.length > 0) {
                         onDrop(Array.from(e.target.files));
