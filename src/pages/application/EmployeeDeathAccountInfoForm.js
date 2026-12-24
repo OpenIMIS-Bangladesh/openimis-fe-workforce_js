@@ -40,17 +40,32 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
-const EmployeeDeathAccountInfoForm = ({ formdata, accounts, handleChange, addItem, removeItem, expanded, setExpanded, applicationId, errors }) => {
+const EmployeeDeathAccountInfoForm = ({
+  formdata,
+  accounts,
+  handleChange,
+  addItem,
+  removeItem,
+  expanded,
+  setExpanded,
+  applicationId,
+  errors,
+  dependentList,
+  disableAutofill = false,
+}) => {
   const classes = useStyles();
   const modulesManager = useModulesManager();
   const { formatMessage } = useTranslations("core.RegistrationPage", modulesManager);
   const dispatch = useDispatch();
   const [loading, setLoading] = useState(false);
 
-  const dependent = useSelector((state) => state.workforce.workforceDependent);
+  const reduxDependent = useSelector((state) => state.workforce.workforceDependent);
+  const hasExternalDependentList = Array.isArray(dependentList);
+  const dependent = hasExternalDependentList ? dependentList : reduxDependent;
 
-  // Fetch dependents if application exists
+  // Fetch dependents if application exists (skipped when caller supplies dependentList)
   useEffect(() => {
+    if (hasExternalDependentList) return;
     if (applicationId && applicationId[0]?.id) {
       setLoading(true);
       dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeDecodeId(applicationId[0].id)}"`])).then((res) =>
@@ -65,13 +80,12 @@ const EmployeeDeathAccountInfoForm = ({ formdata, accounts, handleChange, addIte
       );
       setLoading(false);
     }
-  }, [applicationId]);
+  }, [applicationId, hasExternalDependentList]);
 
-  if (loading) return <b>Loading...</b>;
-
-  // Autofill account holder names from dependents or employee
   // Autofill account holder names from dependents or employee and respect saved data
+  // (skipped when caller handles alignment/reconciliation via disableAutofill)
   useEffect(() => {
+    if (disableAutofill) return;
     if (dependent?.length > 0) {
       setExpanded(0);
       dependent.forEach((dep, index) => {
@@ -114,7 +128,9 @@ const EmployeeDeathAccountInfoForm = ({ formdata, accounts, handleChange, addIte
       handleChange(0, "accountHolderName", existingAccount.accountHolderName || formdata?.workforceEmployee?.nameEn);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dependent]);
+  }, [dependent, disableAutofill]);
+
+  if (loading) return <b>Loading...</b>;
 
   // simplified flat update handler
   const handleAccountChange = (index, key, value, nestedKey = null) => {
@@ -205,14 +221,18 @@ const EmployeeDeathAccountInfoForm = ({ formdata, accounts, handleChange, addIte
       {(dependent?.length > 0 ? dependent : [{}]).map((dependentValue, index) => {
         // const account = accounts[index] || {};
         let account = null;
-        for (const acc of accounts) {
-          if (acc.dependentId === dependentValue.id) {
-            account = acc;
-            break;
-          }
-        }
-        if (account=== null) {
+        if (hasExternalDependentList) {
           account = accounts[index] || {};
+        } else {
+          for (const acc of accounts) {
+            if (acc.dependentId === dependentValue.id) {
+              account = acc;
+              break;
+            }
+          }
+          if (account === null) {
+            account = accounts[index] || {};
+          }
         }
         const accountType = account?.accountType || "bank";
 

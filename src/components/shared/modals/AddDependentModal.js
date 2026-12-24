@@ -6,6 +6,14 @@ import { createWorkforceDocument, fetchEmployeeDependent, setUploadedFiles, upda
 import EmployeeDependentForm from "../../../pages/application/EmployeeDependentForm";
 import EmployeeDeathAccountInfoForm from "../../../pages/application/EmployeeDeathAccountInfoForm";
 import { getRelationForApi, isCfPath, isBlwfPath, safeDecodeId, validateRequiredFields } from "../../../utils/utils";
+import {
+  prepareBanksPayload,
+  prepareDependentsPayload,
+  reconcileBankInfo,
+  reindexAttachments,
+  safeParseAttachments,
+  sortDependentsStable,
+} from "../../../utils/bankReconcile";
 import CustomSnackbar from "../CustomSnackbar";
 
 const useStyles = makeStyles((theme) => ({
@@ -24,6 +32,7 @@ const AddDependentModal = ({ open, onClose, application }) => {
   const dispatch = useDispatch();
   const { formatMessage } = useTranslations("workforce");
   const stepRef = useRef(null);
+  const originalNidByDepIdRef = useRef({});
   console.log({ addDependentModal: application });
   // 0 = Dependents, 1 = Bank Info
   const [activeStep, setActiveStep] = useState(0);
@@ -32,97 +41,74 @@ const AddDependentModal = ({ open, onClose, application }) => {
   const [showErrorSnackbar, setShowErrorSnackbar] = useState(false);
   const [dependentErr, setDependentErr] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [step2Dependents, setStep2Dependents] = useState([]);
   const uploadDependentFile = useSelector((state) => state.workforce.uploadDependentFile);
   const uploadBankFile = useSelector((state) => state.workforce.uploadBankFile);
 
-  const safeParseJson = (val) => {
-    if (!val) return [];
-    if (typeof val === "string") {
-      try {
-        const parsed = JSON.parse(val);
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
-    }
-    return Array.isArray(val) ? val : [];
+  const clearUploadReduxState = () => {
+    dispatch({ type: "CLEAR_ALL_UPLOADED_FILES" });
+    dispatch({ type: "REPLACE_UPLOAD_DEPENDENT_FILE_DATA", payload: [] });
+    dispatch({ type: "REPLACE_UPLOAD_DEPENDENT_BANK_DATA", payload: [] });
   };
 
-  // const [formData, setFormData] = useState(() => {
-  //   // 1. Parse all dependents; collect every attachment entry into a flat pool
-  //   const rawDependents = application?.workforceEmployeeDependentApplication ?? [];
-  //   const allEntries = [];
-  //   rawDependents.forEach((dep) => allEntries.push(...safeParseJson(dep?.attachments)));
-
-  //   // 2. Redistribute: each dependent keeps ONLY entries whose fieldKey starts with
-  //   //    "dependent_<index>_" (e.g. "dependent_0_…" for index 0)
-  //   const fullyParsedDependentInfo = rawDependents.map((dep, index) => {
-  //     const prefix = `dependent_${index}_`;
-  //     const ownAttachments = allEntries.filter((att) => String(att?.fieldKey ?? "").startsWith(prefix));
-  //     return { ...dep, attachments: ownAttachments };
-  //   });
-
-  //   // Map over employeeBankInfo (the main DB table with bank/branch details)
-  //   const fullyParsedBankInfo = application?.employeeBankInfo?.map((bank) => {
-  //     // Match using the Account Number instead of NID!
-  //     const matched = application?.employeeBankingInfoApplication?.find((appBank) => String(appBank?.dependentNid) === String(bank?.dependentNid));
-
-  //     // Safely grab attachments from the matched object
-  //     const rawAttachments = matched?.attachments || bank?.attachments;
-
-  //     let parsedAttachments = [];
-  //     if (rawAttachments) {
-  //       parsedAttachments = typeof rawAttachments === "string" ? JSON.parse(rawAttachments) : rawAttachments;
-  //     }
-
-  //     return {
-  //       ...bank,
-  //       accountNumber: bank?.accountNumber, // Standardize key for the UI
-  //       attachments: parsedAttachments,
-  //     };
-  //   });
-
-  //   return {
-  //     ...application,
-  //     employeeDependentInfo: fullyParsedDependentInfo,
-  //     employeeBankInfo: fullyParsedBankInfo,
-  //   };
-  // });
-  const [formData, setFormData] = useState(() => {
-    // Helper function to rewrite old index keys to the current runtime index
-    const reindexAttachments = (attachments, prefix, currentIndex) => {
-      return attachments.map(att => {
-        if (att.fieldKey) {
-          // Strips 'dependent_X_' or 'account_X_' to get the raw fieldId, then applies the current index
-          const baseKey = att.fieldKey.replace(new RegExp(`^${prefix}_\\d+_`), '');
-          return { ...att, fieldKey: `${prefix}_${currentIndex}_${baseKey}` };
+  const prefillReduxFiles = (dataArray) => {
+    dataArray?.forEach((item) => {
+      const attachments = safeParseAttachments(item?.attachments);
+      attachments.forEach((att) => {
+        if (att?.files?.length > 0 && att?.fieldKey) {
+          dispatch(setUploadedFiles(att.fieldKey, att.files));
         }
-        return att;
       });
-    };
+    });
+  };
+
+  const buildInitialFormData = () => {
+    const sortedDeps = sortDependentsStable(application?.workforceEmployeeDependentApplication ?? [], safeDecodeId);
+
+    const origNids = {};
+    sortedDeps.forEach((dep) => {
+      const decodedId = safeDecodeId(dep?.id);
+      if (decodedId) origNids[String(decodedId)] = dep?.nid ?? "";
+    });
+    originalNidByDepIdRef.current = origNids;
+
+    const alignedDeps = sortedDeps.map((dep, index) => ({
+      ...dep,
+      attachments: reindexAttachments(dep?.attachments, "dependent", index),
+    }));
+
+    // Merge attachments from employeeBankInfo JSON and employeeBankingInfoApplication table
+    const rawBankJson = Array.isArray(application?.employeeBankInfo) ? application.employeeBankInfo : [];
+    const rawBankTable = Array.isArray(application?.employeeBankingInfoApplication) ? application.employeeBankingInfoApplication : [];
+
+    const mergedBankPool = rawBankJson.map((bank) => {
+      const bankDepUuid = safeDecodeId(bank?.dependentId);
+      const matched = rawBankTable.find((appBank) => {
+        const appDepUuid = safeDecodeId(appBank?.dependant?.id || appBank?.dependentId);
+        if (bankDepUuid && appDepUuid) {
+          return String(bankDepUuid) === String(appDepUuid);
+        }
+        return bank?.accountNumber && String(appBank?.accountNumber || appBank?.accountNo) === String(bank?.accountNumber);
+      });
+      return {
+        ...bank,
+        attachments: safeParseAttachments(matched?.attachments || bank?.attachments),
+      };
+    });
+
+    const reconciledBanks = reconcileBankInfo(alignedDeps, mergedBankPool, {
+      originalNidByDepId: origNids,
+      decodeId: safeDecodeId,
+    });
 
     return {
       ...application,
-      employeeDependentInfo: (application?.workforceEmployeeDependentApplication ?? []).map((dep, index) => {
-        const rawAttachments = safeParseJson(dep?.attachments);
-        return {
-          ...dep,
-          attachments: reindexAttachments(rawAttachments, "dependent", index),
-        };
-      }),
-      employeeBankInfo: (application?.employeeBankInfo ?? []).map((bank, index) => {
-        const matched = application?.employeeBankingInfoApplication?.find(
-          (appBank) => String(appBank?.accountNumber) === String(bank?.accountNumber)
-        );
-        const rawAttachments = safeParseJson(matched?.attachments || bank?.attachments);
-        return {
-          ...bank,
-          attachments: reindexAttachments(rawAttachments, "account", index),
-        };
-      }),
+      employeeDependentInfo: alignedDeps,
+      employeeBankInfo: reconciledBanks,
     };
-  });
+  };
 
+  const [formData, setFormData] = useState(buildInitialFormData);
 
   const handleArrayFieldChange = (fieldKey, index, key, value) => {
     setFormData((prev) => {
@@ -151,7 +137,10 @@ const AddDependentModal = ({ open, onClose, application }) => {
     });
   };
 
-  const formatPayloadJson = (data) => JSON.stringify(data).replace(/\\/g, "").replace(/"{/g, "{").replace(/}"/g, "}");
+  const handleModalClose = () => {
+    clearUploadReduxState();
+    onClose();
+  };
 
   const handleSaveDependents = async () => {
     const newErrors = validateRequiredFields(stepRef, formatMessage, formData);
@@ -169,7 +158,7 @@ const AddDependentModal = ({ open, onClose, application }) => {
     const currentDependents = formData?.employeeDependentInfo || [{}];
 
     const validDependents = currentDependents?.filter((dep) => {
-      return getRelationForApi(dep, workerBirthDate,formData?.metadata?.deathDate);
+      return getRelationForApi(dep, workerBirthDate, formData?.metadata?.deathDate);
     });
 
     if (validDependents?.length !== currentDependents?.length) {
@@ -182,15 +171,19 @@ const AddDependentModal = ({ open, onClose, application }) => {
 
     const finalDependentList = formData.employeeDependentInfo || [];
     const finalBankList = formData.employeeBankInfo || [];
+    const syncedBankList = reconcileBankInfo(finalDependentList, finalBankList, {
+      originalNidByDepId: originalNidByDepIdRef.current,
+      decodeId: safeDecodeId,
+    });
     const payload = {
       id: application.id,
-      status:application?.status,
-      employeeDependentInfo: formatPayloadJson(finalDependentList),
-      employeeBankInfo: formatPayloadJson(finalBankList),
+      status: application?.status,
+      employeeDependentInfo: JSON.stringify(prepareDependentsPayload(finalDependentList)),
+      employeeBankInfo: JSON.stringify(prepareBanksPayload(syncedBankList)),
     };
 
     try {
-      if (uploadDependentFile) {
+      if (uploadDependentFile?.length > 0) {
         await Promise.all(
           uploadDependentFile.map((file) => {
             return dispatch(
@@ -201,20 +194,51 @@ const AddDependentModal = ({ open, onClose, application }) => {
       }
 
       await dispatch(updateApplication(payload, "update dependent info"));
-      await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeDecodeId(application?.id)}"`]));
+      const fetchResp = await dispatch(
+        fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeDecodeId(application?.id)}"`, `orderBy: ["dateCreated", "id"]`]),
+      );
 
-      const activeNids = finalDependentList.map((dep) => String(dep.nid));
+      const rawFetchedEdges = fetchResp?.payload?.data?.workforceEmployeeDependent?.edges ?? fetchResp?.data?.workforceEmployeeDependent?.edges ?? [];
+      const fetchedDependents = rawFetchedEdges.map((edge) => edge?.node).filter(Boolean);
 
-      setFormData((prev) => {
-        const cleansedBankInfo = (prev.employeeBankInfo || []).filter((bank) => {
-          if (bank?.dependentNid) {
-            return activeNids.includes(String(bank.dependentNid));
-          }
-          return true;
-        });
+      const alignedDependentsForStep2 = fetchedDependents.length > 0 ? fetchedDependents : finalDependentList;
 
-        return { ...prev, employeeBankInfo: cleansedBankInfo };
+      // Sync real DB ids back onto local employeeDependentInfo (for any newly added dependent)
+      const nextDependentList = finalDependentList.map((dep, idx) => {
+        if (dep?.id) return { ...dep, attachments: reindexAttachments(dep?.attachments, "dependent", idx) };
+        const matched = alignedDependentsForStep2.find((f) => f?.nid && dep?.nid && String(f.nid) === String(dep.nid));
+        return {
+          ...dep,
+          ...(matched?.id ? { id: matched.id } : {}),
+          attachments: reindexAttachments(dep?.attachments, "dependent", idx),
+        };
       });
+
+      const reconciledBanks = reconcileBankInfo(alignedDependentsForStep2, syncedBankList, {
+        originalNidByDepId: originalNidByDepIdRef.current,
+        decodeId: safeDecodeId,
+      });
+
+      // Keep original NID map fresh after Step 1 save
+      nextDependentList.forEach((dep) => {
+        const decodedId = safeDecodeId(dep?.id);
+        if (decodedId && !originalNidByDepIdRef.current[String(decodedId)]) {
+          originalNidByDepIdRef.current[String(decodedId)] = dep?.nid ?? "";
+        }
+      });
+
+      // Reset Redux uploaded keys and prefill strictly from aligned arrays
+      dispatch({ type: "CLEAR_ALL_UPLOADED_FILES" });
+      dispatch({ type: "REPLACE_UPLOAD_DEPENDENT_BANK_DATA", payload: [] });
+      prefillReduxFiles(nextDependentList);
+      prefillReduxFiles(reconciledBanks);
+
+      setStep2Dependents(alignedDependentsForStep2);
+      setFormData((prev) => ({
+        ...prev,
+        employeeDependentInfo: nextDependentList,
+        employeeBankInfo: reconciledBanks,
+      }));
 
       setActiveStep(1);
       setExpanded(0);
@@ -226,28 +250,35 @@ const AddDependentModal = ({ open, onClose, application }) => {
   };
 
   const handleSaveBankInfo = async () => {
-    if (uploadBankFile) {
-      await Promise.all( uploadBankFile.map((file) => {
-        return dispatch(
-          createWorkforceDocument({ ...file, status: "verified", workforceApplicationId: safeDecodeId(application?.id) }, `Created workforce document`),
+    setIsProcessing(true);
+    try {
+      if (uploadBankFile?.length > 0) {
+        await Promise.all(
+          uploadBankFile.map((file) => {
+            return dispatch(
+              createWorkforceDocument({ ...file, status: "verified", workforceApplicationId: safeDecodeId(application?.id) }, `Created workforce document`),
+            );
+          }),
         );
-      }))
-    }
-    const finalBankList = formData.employeeBankInfo || [];
-    const finalDependentList = formData.employeeDependentInfo || [];
-    const payload = {
-      id: application.id,
-      status:application?.status,
-      employeeDependentInfo: formatPayloadJson(finalDependentList),
-      employeeBankInfo: formatPayloadJson(finalBankList)
-    };
+      }
+      const finalBankList = formData.employeeBankInfo || [];
+      const finalDependentList = formData.employeeDependentInfo || [];
+      const payload = {
+        id: application.id,
+        status: application?.status,
+        employeeDependentInfo: JSON.stringify(prepareDependentsPayload(finalDependentList)),
+        employeeBankInfo: JSON.stringify(prepareBanksPayload(finalBankList)),
+      };
 
-    await  Promise.all(dispatch(updateApplication(payload, "update bank info")).then((res) => {
+      await dispatch(updateApplication(payload, "update bank info"));
+      clearUploadReduxState();
       onClose();
       window.location.reload();
-    }))
-    // 2. Close Modal
-    // onClose();
+    } catch (error) {
+      setShowErrorSnackbar(true);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   // --- Navigation: Back Button ---
@@ -257,33 +288,20 @@ const AddDependentModal = ({ open, onClose, application }) => {
   };
 
   useEffect(() => {
-    const prefillReduxFiles = (dataArray) => {
-      dataArray?.forEach((item) => {
-        // Handle both parsed array (from stringified JSON) and direct array
-        const attachments = typeof item?.attachments === "string" ? JSON.parse(item.attachments) : item?.attachments;
-
-        attachments?.forEach((att) => {
-          if (att?.files?.length > 0 && att?.fieldKey) {
-            // Use the fieldKey exactly as it comes from the DB
-            dispatch(setUploadedFiles(att.fieldKey, att.files));
-          }
-        });
-      });
-    };
-
+    clearUploadReduxState();
     if (formData?.employeeDependentInfo?.length) {
       prefillReduxFiles(formData.employeeDependentInfo);
     }
-
     if (formData?.employeeBankInfo?.length) {
       prefillReduxFiles(formData.employeeBankInfo);
     }
-  }, [dispatch]); // Removed formData from dependency to avoid infinite loops, runs once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
   console.log({ tazwer: formData });
 
   return (
     <>
-      <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+      <Dialog open={open} onClose={handleModalClose} maxWidth="md" fullWidth>
         <DialogTitle>
           {activeStep === 0 ? (
             isCfPath() || isBlwfPath() ? (
@@ -324,6 +342,8 @@ const AddDependentModal = ({ open, onClose, application }) => {
               <EmployeeDeathAccountInfoForm
                 formdata={formData}
                 accounts={formData.employeeBankInfo}
+                dependentList={step2Dependents}
+                disableAutofill
                 handleChange={(index, key, value) => handleArrayFieldChange("employeeBankInfo", index, key, value)}
                 addItem={() =>
                   addArrayFieldItem("employeeBankInfo", {
@@ -344,7 +364,7 @@ const AddDependentModal = ({ open, onClose, application }) => {
         </DialogContent>
 
         <DialogActions>
-          <Button onClick={onClose} color="secondary" variant="outlined">
+          <Button onClick={handleModalClose} color="secondary" variant="outlined">
             <FormattedMessage id="core.LanguageQuickPicker.dialog.cancel" defaultMessage="Cancel" />
           </Button>
 
