@@ -118,8 +118,44 @@ export const sortDependentsStable = (dependents = [], decodeId = defaultDecodeId
   });
 };
 
+/**
+ * Orders fetchedDependents to preserve the index order of referenceDependents
+ * (matched by decoded UUID), appending any newly created dependents in their
+ * fetched order. Guarantees Step 2 order never jumps even if the backend
+ * returns unordered rows.
+ */
+export const orderFetchedDependents = (fetchedDependents = [], referenceDependents = [], decodeId = defaultDecodeId) => {
+  if (!Array.isArray(fetchedDependents)) return [];
+  if (!Array.isArray(referenceDependents) || referenceDependents.length === 0) {
+    return [...fetchedDependents];
+  }
+
+  const refIndexByUuid = new Map();
+  referenceDependents.forEach((dep, idx) => {
+    const uuid = normalizeId(dep?.id, decodeId);
+    if (uuid && !refIndexByUuid.has(uuid)) {
+      refIndexByUuid.set(uuid, idx);
+    }
+  });
+
+  const positioned = [];
+  const appended = [];
+
+  fetchedDependents.forEach((dep, fetchIdx) => {
+    const uuid = normalizeId(dep?.id, decodeId);
+    if (uuid && refIndexByUuid.has(uuid)) {
+      positioned.push({ dep, sortKey: refIndexByUuid.get(uuid), fetchIdx });
+    } else {
+      appended.push(dep);
+    }
+  });
+
+  positioned.sort((a, b) => (a.sortKey !== b.sortKey ? a.sortKey - b.sortKey : a.fetchIdx - b.fetchIdx));
+  return [...positioned.map((item) => item.dep), ...appended];
+};
+
 export const reconcileBankInfo = (dependents = [], bankList = [], options = {}) => {
-  const { originalNidByDepId = {}, decodeId = defaultDecodeId } = options;
+  const { originalNidByDepId = {}, originalNameByDepId = {}, decodeId = defaultDecodeId } = options;
   const safeDeps = Array.isArray(dependents) ? dependents : [];
   const safeBanks = Array.isArray(bankList) ? bankList.filter((b) => b && typeof b === "object") : [];
 
@@ -169,6 +205,9 @@ export const reconcileBankInfo = (dependents = [], bankList = [], options = {}) 
     const depUuid = normalizeId(dep?.id, decodeId);
     const currentNid = normalizeNid(dep?.nid);
     const originalNid = depUuid ? normalizeNid(originalNidByDepId[depUuid]) : "";
+    const currentName = dep?.nameEn ? String(dep.nameEn).trim() : "";
+    const originalName = depUuid && originalNameByDepId[depUuid] ? String(originalNameByDepId[depUuid]).trim() : "";
+    const nameChanged = Boolean(currentName) && Boolean(originalName) && currentName !== originalName;
 
     // 1. Primary match: dependentId UUID
     let matchedIdx = -1;
@@ -197,14 +236,26 @@ export const reconcileBankInfo = (dependents = [], bankList = [], options = {}) 
       const accountHolderType =
         matched.accountHolderType || (matched.parentDependentId ? "select_from_another_dependent" : "self");
 
+      let nextAccountHolderName = matched.accountHolderName || "";
+      if (accountHolderType === "self") {
+        if (
+          nameChanged ||
+          !matched.accountHolderName ||
+          (originalName && String(matched.accountHolderName).trim() === originalName)
+        ) {
+          nextAccountHolderName = dep?.nameEn || "";
+        }
+      } else if (accountHolderType === "select_from_another_dependent") {
+        if (nameChanged || !matched.accountHolderName) {
+          nextAccountHolderName = dep?.nameEn || "";
+        }
+      }
+
       entry = {
         ...matched,
         id: dep?.id ?? matched.id ?? "",
         accountHolderType,
-        accountHolderName:
-          accountHolderType === "self"
-            ? matched.accountHolderName || dep?.nameEn || ""
-            : matched.accountHolderName || "",
+        accountHolderName: nextAccountHolderName,
         applicant_type: "dependent",
         dependentId: dep?.id ?? matched.dependentId ?? "",
         dependentNid: dep?.nid ?? matched.dependentNid ?? "",
@@ -214,10 +265,18 @@ export const reconcileBankInfo = (dependents = [], bankList = [], options = {}) 
       if (accountHolderType === "select_from_another_dependent" && matched.parentDependentId) {
         const parentDep = resolveParentDependent(matched.parentDependentId);
         if (parentDep?.id) {
-          entry.parentDependentId = {
-            ...(typeof matched.parentDependentId === "object" ? matched.parentDependentId : {}),
+          const existingParent = typeof matched.parentDependentId === "object" ? matched.parentDependentId : {};
+          const nextParent = {
+            ...existingParent,
             id: parentDep.id,
           };
+          if (parentDep.nameEn !== undefined) {
+            nextParent.nameEn = parentDep.nameEn;
+          }
+          if (parentDep.nameBn !== undefined) {
+            nextParent.nameBn = parentDep.nameBn;
+          }
+          entry.parentDependentId = nextParent;
         }
       }
     } else {

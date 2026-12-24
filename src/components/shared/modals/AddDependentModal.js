@@ -7,6 +7,7 @@ import EmployeeDependentForm from "../../../pages/application/EmployeeDependentF
 import EmployeeDeathAccountInfoForm from "../../../pages/application/EmployeeDeathAccountInfoForm";
 import { getRelationForApi, isCfPath, isBlwfPath, safeDecodeId, validateRequiredFields } from "../../../utils/utils";
 import {
+  orderFetchedDependents,
   prepareBanksPayload,
   prepareDependentsPayload,
   reconcileBankInfo,
@@ -33,6 +34,7 @@ const AddDependentModal = ({ open, onClose, application }) => {
   const { formatMessage } = useTranslations("workforce");
   const stepRef = useRef(null);
   const originalNidByDepIdRef = useRef({});
+  const originalNameByDepIdRef = useRef({});
   console.log({ addDependentModal: application });
   // 0 = Dependents, 1 = Bank Info
   const [activeStep, setActiveStep] = useState(0);
@@ -66,11 +68,16 @@ const AddDependentModal = ({ open, onClose, application }) => {
     const sortedDeps = sortDependentsStable(application?.workforceEmployeeDependentApplication ?? [], safeDecodeId);
 
     const origNids = {};
+    const origNames = {};
     sortedDeps.forEach((dep) => {
       const decodedId = safeDecodeId(dep?.id);
-      if (decodedId) origNids[String(decodedId)] = dep?.nid ?? "";
+      if (decodedId) {
+        origNids[String(decodedId)] = dep?.nid ?? "";
+        origNames[String(decodedId)] = dep?.nameEn ?? "";
+      }
     });
     originalNidByDepIdRef.current = origNids;
+    originalNameByDepIdRef.current = origNames;
 
     const alignedDeps = sortedDeps.map((dep, index) => ({
       ...dep,
@@ -98,6 +105,7 @@ const AddDependentModal = ({ open, onClose, application }) => {
 
     const reconciledBanks = reconcileBankInfo(alignedDeps, mergedBankPool, {
       originalNidByDepId: origNids,
+      originalNameByDepId: origNames,
       decodeId: safeDecodeId,
     });
 
@@ -173,6 +181,7 @@ const AddDependentModal = ({ open, onClose, application }) => {
     const finalBankList = formData.employeeBankInfo || [];
     const syncedBankList = reconcileBankInfo(finalDependentList, finalBankList, {
       originalNidByDepId: originalNidByDepIdRef.current,
+      originalNameByDepId: originalNameByDepIdRef.current,
       decodeId: safeDecodeId,
     });
     const payload = {
@@ -201,7 +210,8 @@ const AddDependentModal = ({ open, onClose, application }) => {
       const rawFetchedEdges = fetchResp?.payload?.data?.workforceEmployeeDependent?.edges ?? fetchResp?.data?.workforceEmployeeDependent?.edges ?? [];
       const fetchedDependents = rawFetchedEdges.map((edge) => edge?.node).filter(Boolean);
 
-      const alignedDependentsForStep2 = fetchedDependents.length > 0 ? fetchedDependents : finalDependentList;
+      const alignedDependentsForStep2 =
+        fetchedDependents.length > 0 ? orderFetchedDependents(fetchedDependents, finalDependentList, safeDecodeId) : finalDependentList;
 
       // Sync real DB ids back onto local employeeDependentInfo (for any newly added dependent)
       const nextDependentList = finalDependentList.map((dep, idx) => {
@@ -216,14 +226,18 @@ const AddDependentModal = ({ open, onClose, application }) => {
 
       const reconciledBanks = reconcileBankInfo(alignedDependentsForStep2, syncedBankList, {
         originalNidByDepId: originalNidByDepIdRef.current,
+        originalNameByDepId: originalNameByDepIdRef.current,
         decodeId: safeDecodeId,
       });
 
-      // Keep original NID map fresh after Step 1 save
+      // Keep original NID and name maps fresh after Step 1 save
       nextDependentList.forEach((dep) => {
         const decodedId = safeDecodeId(dep?.id);
-        if (decodedId && !originalNidByDepIdRef.current[String(decodedId)]) {
-          originalNidByDepIdRef.current[String(decodedId)] = dep?.nid ?? "";
+        if (decodedId) {
+          if (!originalNidByDepIdRef.current[String(decodedId)]) {
+            originalNidByDepIdRef.current[String(decodedId)] = dep?.nid ?? "";
+          }
+          originalNameByDepIdRef.current[String(decodedId)] = dep?.nameEn ?? "";
         }
       });
 
