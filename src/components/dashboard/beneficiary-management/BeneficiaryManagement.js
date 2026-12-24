@@ -110,6 +110,18 @@ const BeneficiaryManagement = () => {
     }
   };
 
+  const fetchFieldData = async () => {
+    try {
+      const [factoriesRes, associationsRes] = await Promise.all([
+        dispatch(fetchWorkforceFactoriesSummary(modulesManager, [])),
+        dispatch(fetchWorkforceAllAssociationSummary([]))
+      ]);
+      setFactories(factoriesRes?.payload?.data?.workforceEmployerFactories?.edges || []);
+      setAssociations(associationsRes?.payload?.data?.workforceAllAssociation?.edges || []);
+    } catch (error) {
+      console.error("Error fetching field data:", error);
+    }
+  };
 
   // 1. Updated Fetching Logic to accept filter parameters
   const loadData = async () => {
@@ -117,13 +129,7 @@ const BeneficiaryManagement = () => {
     setSelectedIds([]); // Clear selected IDs on new data load
     setSelectedBeneficiary(null); // Clear selected beneficiary on new data load
     try {
-      // Pass the filter state directly to the backend action
-      dispatch(fetchWorkforceFactoriesSummary(modulesManager, [])).then(factoryRes => {
-        setFactories(factoryRes?.payload?.data?.workforceEmployerFactories?.edges || []);
-      });
-      dispatch(fetchWorkforceAllAssociationSummary([])).then(assocRes => {
-        setAssociations(assocRes?.payload?.data?.workforceAllAssociation?.edges || []);
-      });
+
       const [processRes] = await Promise.all([
         dispatch(fetchEisPaymentProcessWithoutFilters({
           workforceApplicationTrackingNumber: filters.trackingNo,
@@ -150,6 +156,7 @@ const BeneficiaryManagement = () => {
   };
 
   useEffect(() => {
+    fetchFieldData();
     loadData();
   }, [dispatch, modulesManager]);
 

@@ -391,14 +391,30 @@ const BeneficiaryManageModal = ({ open, onClose, onSuccess, beneficiaryId }) => 
                   <Typography variant="subtitle2">
                     <strong>Last Changes</strong>
                   </Typography>
-                  <Typography variant="caption" display="block" color="textSecondary">
-                    <strong>Last Increment: </strong> {Number(beneficiary?.incrementAmount ?? 0).toLocaleString("en-BD")} (
-                    {beneficiary?.incrementDate ? new Date(beneficiary.incrementDate).toLocaleDateString("en-BD") : "N/A"})
-                  </Typography>
-                  <Typography variant="caption" display="block" color="textSecondary">
-                    <strong>Last Decrement: </strong> {Number(beneficiary?.decrementAmount ?? 0).toLocaleString("en-BD")} <strong>Decrement End Date: </strong>(
-                    {beneficiary?.decrementEndDate ? new Date(beneficiary.decrementEndDate).toLocaleDateString("en-BD") : "N/A"})
-                  </Typography>
+                  {Number(beneficiary?.incrementAmount)>0 && (
+                    <Typography variant="caption" display="block" color="textSecondary">
+                      <strong>Last Increment: </strong> {Number(beneficiary?.incrementAmount ?? 0).toLocaleString("en-BD")} (
+                      {beneficiary?.incrementDate ? new Date(beneficiary.incrementDate).toLocaleDateString("en-BD") : "N/A"})
+                    </Typography>
+                  )}
+                  {Number(beneficiary?.decrementAmount)>0 && (
+                    <Typography variant="caption" display="block" color="textSecondary">
+                      <strong>Last Decrement: </strong> {Number(beneficiary?.decrementAmount ?? 0).toLocaleString("en-BD")} (
+                      {beneficiary?.decrementDate ? new Date(beneficiary.decrementDate).toLocaleDateString("en-BD") : "N/A"})
+                    </Typography>
+                  )}
+                  {Number(beneficiary?.tempDecrementAmount)>0 && (
+                    <Typography variant="caption" display="block" color="textSecondary">
+                      <strong>Temporary Decrement Due to Other Beneficiary Closing: </strong> {Number(beneficiary?.tempDecrementAmount ?? 0).toLocaleString("en-BD")} 
+                      {beneficiary?.decrementEndDate? (
+                      <>
+                        <strong> Decrement From Date:</strong> {beneficiary?.tempDecrementDate ? new Date(beneficiary.tempDecrementDate).toLocaleDateString("en-BD") : "N/A"} <br/>
+                        <strong> Decrement End Date:</strong> {beneficiary?.decrementEndDate ? new Date(beneficiary.decrementEndDate).toLocaleDateString("en-BD") : "N/A"} <br/>
+                        <strong> Decrement Applied for:</strong> {beneficiary?.tempDecrementMonthHandled ? `${beneficiary?.tempDecrementMonthHandled} / ${beneficiary?.tempDecrementMonthNeeded} Month(s)` : "N/A"}
+                      </>
+                    ) : (<></>)}
+                    </Typography>
+                  )}
                 </Box>
               </Grid>
 

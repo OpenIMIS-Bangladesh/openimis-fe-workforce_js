@@ -2548,6 +2548,10 @@ export function fetchEisPaymentProcessWithFilters(filters, mm) {
         noaConfirmed
         noaBlocked
         routingNumber
+        tempDecrementDate
+        tempDecrementAmount
+        tempDecrementMonthHandled
+        tempDecrementMonthNeeded
         bank {
           id
           nameEn
@@ -2695,6 +2699,14 @@ export function fetchEisPaymentProcessWithoutFilters(filters, mm) {
           routingNumber
           bankAccountNo
           remarks
+          decrementEndDate
+          tempDecrementDate
+          tempDecrementAmount
+          remarriageOrDeathDate
+          lastLiveCheckDate
+          tempDecrementMonthHandled
+          tempDecrementMonthNeeded
+          lastPaymentMonth
           bank {
             nameEn
             routingNumber

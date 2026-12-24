@@ -78,13 +78,26 @@ const BeneficiaryPaymentProcess = () => {
     setSelectedBeneficiary(null);
   };
 
+
+  const fetchFieldData = async () => {
+    try {
+      // Pass the filter state directly to the backend action
+      dispatch(fetchWorkforceFactoriesSummary(modulesManager, [])).then(factoryRes => {
+        setFactories(factoryRes?.payload?.data?.workforceEmployerFactories?.edges || []);
+      });
+      dispatch(fetchWorkforceAllAssociationSummary([])).then(assocRes => {
+        setAssociations(assocRes?.payload?.data?.workforceAllAssociation?.edges || []);
+      });
+    } catch (error) {
+      console.error("Error fetching field data:", error);
+    }
+  };
+
   const loadData = async () => {
     setSelectedBeneficiary(null);
     setSelectedIds([]);
     setLoading(true);
     try {
-      dispatch(fetchWorkforceFactoriesSummary(modulesManager, [])).then((res) => setFactories(res?.payload?.data?.workforceEmployerFactories?.edges || []));
-      dispatch(fetchWorkforceAllAssociationSummary([])).then((res) => setAssociations(res?.payload?.data?.workforceAllAssociation?.edges || []));
       const [processRes] = await Promise.all([
         dispatch(
           fetchEisPaymentProcessWithoutFilters(
@@ -112,9 +125,9 @@ const BeneficiaryPaymentProcess = () => {
     }
   };
 
-  // useEffect(() => {
-  //   loadData();
-  // }, [dispatch, modulesManager]);
+  useEffect(() => {
+    fetchFieldData();
+  }, [dispatch, modulesManager]);
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
@@ -148,6 +161,19 @@ const BeneficiaryPaymentProcess = () => {
     if (!ids?.length) return;
     await dispatch(createWorkforceEisPaymentStage(ids, filters.month, filters.year));
     loadData();
+  };
+
+  const formatLastPaymentMonth = (value) => {
+    if (!value || value === "-") return "N/A";
+
+    const [year, month] = value.split("-").map(Number);
+
+    if (!year || month < 1 || month > 12) return "N/A";
+
+    return new Date(year, month - 1).toLocaleString("en-US", {
+      month: "long",
+      year: "numeric",
+    });
   };
 
   return (
@@ -270,7 +296,7 @@ const BeneficiaryPaymentProcess = () => {
                   Amounts
                 </TableCell>
                 <TableCell align="right" style={{ fontWeight: 600 }}>
-                  This Month Payable
+                  Last Payment & Other Details
                 </TableCell>
                 <TableCell align="center" style={{ fontWeight: 600 }}>
                   Status
@@ -371,19 +397,36 @@ const BeneficiaryPaymentProcess = () => {
                       </Typography>
                     </TableCell>
 
-                    <TableCell align="right">
-                      <Typography variant="body2" style={{ fontWeight: 700 }}>
-                        {Number(row?.arrearPaymentMonth) === Number(filters.month) - 1 && Number(row?.arrearPaymentYear) === Number(filters.year)
-                          ? (Number(payableAmount) + Number(row?.arrearAmount)).toLocaleString("en-BD")
-                          : Number(payableAmount).toLocaleString("en-BD")}
-                      </Typography>
-                      {Number(row?.arrearPaymentMonth) === Number(filters.month) - 1 && Number(row?.arrearPaymentYear) === Number(filters.year) ? (
-                        <Typography variant="caption" color="textSecondary">
-                          {"Includes increments of previous months of amount:" + Number(row?.arrearAmount).toLocaleString("en-BD")}
+                    <TableCell>
+                      {
+                        row?.lastPaymentMonth && row?.lastPaymentMonth !== "-" && (
+                          <Typography variant="body2" style={{ fontWeight: 700 }}>
+                            {row?.lastPaymentMonth ? formatLastPaymentMonth(row?.lastPaymentMonth) : "N/A"}
+                          </Typography>
+                        )
+                      }
+                      {Number(row?.incrementAmount) > 0 && (
+                        <Typography variant="caption" display="block" color="textSecondary">
+                          <strong>Last Increment: </strong> {Number(row?.incrementAmount ?? 0).toLocaleString("en-BD")} (
+                          {row?.incrementDate ? new Date(row.incrementDate).toLocaleDateString("en-BD") : "N/A"})
                         </Typography>
-                      ) : (
-                        <Typography variant="caption" color="textSecondary">
-                          {"Payable for selected Month"}
+                      )}
+                      {Number(row?.decrementAmount) > 0 && (
+                        <Typography variant="caption" display="block" color="textSecondary">
+                          <strong>Last Decrement: </strong> {Number(row?.decrementAmount ?? 0).toLocaleString("en-BD")} (
+                          {row?.decrementDate ? new Date(row.decrementDate).toLocaleDateString("en-BD") : "N/A"})
+                        </Typography>
+                      )}
+                      {Number(row?.tempDecrementAmount) > 0 && row?.tempDecrementMonthHandled !== row?.tempDecrementMonthNeeded && (
+                        <Typography variant="caption" display="block" color="textSecondary">
+                          <strong>Temporary Decrement Due to Other Beneficiary Closing: </strong> {Number(row?.tempDecrementAmount ?? 0).toLocaleString("en-BD")}
+                          {row?.decrementEndDate ? (
+                            <>
+                              <strong> Decrement From Date: </strong> {row?.tempDecrementDate ? new Date(row.tempDecrementDate).toLocaleDateString("en-BD") : "N/A"} <br />
+                              <strong> Decrement End Date: </strong> {row?.decrementEndDate ? new Date(row.decrementEndDate).toLocaleDateString("en-BD") : "N/A"}<br />
+                              <strong> Decrement Applied for: </strong>{row?.tempDecrementMonthHandled ? `${row?.tempDecrementMonthHandled} / ${row?.tempDecrementMonthNeeded} Month(s)` : "N/A"}
+                            </>
+                          ) : (<></>)}
                         </Typography>
                       )}
                     </TableCell>
