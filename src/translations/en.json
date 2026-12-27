@@ -813,6 +813,7 @@
   "workforce.marital_status.married": "Married",
   "workforce.marital_status.widow": "Widow",
   "workforce.marital_status.widower": "Widower",
+  "workforce.marital_status.divorced": "Divorced",
   "workforce.marital_status.remarried": "Remarried",
 
   "workforce.employee.city.road_no":"Road Number / Road Name",
