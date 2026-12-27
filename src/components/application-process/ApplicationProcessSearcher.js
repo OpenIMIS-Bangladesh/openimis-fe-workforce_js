@@ -703,7 +703,9 @@ class ApplicationProcessSearcher extends Component {
         }
       }
       else if (this.props.forwardedApplications) {
-        defaultStatusFilters.push('statusIn: ["forward_to_cf_section","revert_to_applicant"]', 'associationTypeIn: ["BKMEA"]');
+        // defaultStatusFilters.push('statusIn: ["forward_to_cf_section","revert_to_applicant"]', 'associationTypeIn: ["BKMEA"]');
+        defaultStatusFilters.push(`applicationFrom:"${loggedInUserId}"`,` statusNotIn:["new","draft","forward_to_association","revert","revert_to_applicant"]`);
+
       }
       else if (this.props.returnedApplications) {
         defaultStatusFilters = ['statusIn: ["revert"]', 'associationTypeIn: "BKMEA"'];
@@ -756,7 +758,9 @@ class ApplicationProcessSearcher extends Component {
         // }
       }
       else if (this.props.forwardedApplications) {
-        defaultStatusFilters.push('statusIn: ["forward_to_eis_coordinator","revert_to_applicant"]', 'associationTypeIn: ["BEPZA"]');
+        // defaultStatusFilters.push('statusIn: ["forward_to_eis_coordinator","revert_to_applicant"]', 'associationTypeIn: ["BEPZA"]');
+        defaultStatusFilters.push(`applicationFrom:"${loggedInUserId}"`,` statusNotIn:["new","draft","forward_to_association","revert","revert_to_applicant"]`);
+
       }
       else if (this.props.returnedApplications) {
         defaultStatusFilters = ['statusIn: ["revert"]', 'associationTypeIn: "BEPZA"'];
@@ -809,7 +813,9 @@ class ApplicationProcessSearcher extends Component {
         // }
       }
       else if (this.props.forwardedApplications) {
-        defaultStatusFilters.push('statusIn: ["forward_to_eis_coordinator","revert_to_applicant"]', 'associationTypeIn: ["LFMEAB"]');
+        // defaultStatusFilters.push('statusIn: ["forward_to_eis_coordinator","revert_to_applicant"]', 'associationTypeIn: ["LFMEAB"]');
+        defaultStatusFilters.push(`applicationFrom:"${loggedInUserId}"`,` statusNotIn:["new","draft","forward_to_association","revert","revert_to_applicant"]`);
+
       }
       else if (this.props.returnedApplications) {
         defaultStatusFilters = ['statusIn: ["revert"]', 'associationTypeIn: "LFMEAB"'];
@@ -864,7 +870,8 @@ class ApplicationProcessSearcher extends Component {
         }
       }
       else if (this.props.forwardedApplications) {
-        defaultStatusFilters.push('statusIn: ["forward_to_eis_coordinator","revert_to_applicant"]');
+        // defaultStatusFilters.push('statusIn: ["forward_to_eis_coordinator","revert_to_applicant"]');
+        defaultStatusFilters.push(`applicationFrom:"${loggedInUserId}"`,` statusNotIn:["new","draft","forward_to_association","revert","revert_to_applicant"]`);
       }
       else if (this.props.approvedApplications) {
         defaultStatusFilters.push(`applicationFrom:"${this.props?.i_user?.id}"`);
