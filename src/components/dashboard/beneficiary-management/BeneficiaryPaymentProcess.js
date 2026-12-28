@@ -419,7 +419,7 @@ const BeneficiaryPaymentProcess = () => {
                       )}
                       {Number(row?.tempDecrementAmount) > 0 && row?.tempDecrementMonthHandled !== row?.tempDecrementMonthNeeded && (
                         <Typography variant="caption" display="block" color="textSecondary">
-                          <strong>Temporary Decrement Due to Other Beneficiary Closing: </strong> {Number(row?.tempDecrementAmount ?? 0).toLocaleString("en-BD")}
+                          <strong>Temporary Decrement Due to Other Beneficiary Closing: </strong> {Number(row?.tempDecrementAmount ?? 0).toLocaleString("en-BD")} <br/>
                           {row?.decrementEndDate ? (
                             <>
                               <strong> Decrement From Date: </strong> {row?.tempDecrementDate ? new Date(row.tempDecrementDate).toLocaleDateString("en-BD") : "N/A"} <br />

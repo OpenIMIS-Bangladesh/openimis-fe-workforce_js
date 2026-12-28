@@ -405,7 +405,7 @@ const BeneficiaryManageModal = ({ open, onClose, onSuccess, beneficiaryId }) => 
                   )}
                   {Number(beneficiary?.tempDecrementAmount)>0 && (
                     <Typography variant="caption" display="block" color="textSecondary">
-                      <strong>Temporary Decrement Due to Other Beneficiary Closing: </strong> {Number(beneficiary?.tempDecrementAmount ?? 0).toLocaleString("en-BD")} 
+                      <strong>Temporary Decrement Due to Other Beneficiary Closing: </strong> {Number(beneficiary?.tempDecrementAmount ?? 0).toLocaleString("en-BD")} <br/>
                       {beneficiary?.decrementEndDate? (
                       <>
                         <strong> Decrement From Date:</strong> {beneficiary?.tempDecrementDate ? new Date(beneficiary.tempDecrementDate).toLocaleDateString("en-BD") : "N/A"} <br/>
