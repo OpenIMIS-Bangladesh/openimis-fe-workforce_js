@@ -21,7 +21,9 @@ import {
   updateWorkforceEmployee,
   createApplicationMovement,
   setUploadedFiles,
+  resetAllUploadState,
 } from "../../../actions";
+import { useDraftTempDocumentSync } from "../../../utils/draftTempDocumentHelper";
 import EmployeeAccountInfoForm from "../EmployeeAccountInfoForm";
 import { formatApplicationeGQL } from "../../../utils/format_gql";
 import { WORKFORCE_STATUS } from "../../../constants";
@@ -99,6 +101,7 @@ const FinancialAssistanceForm = ({
   const uploadFile = useSelector((state) => state.workforce.uploadFile);
   const uploadDependentFile = useSelector((state) => state.workforce.uploadDependentFile);
   const uploadBankFile = useSelector((state) => state.workforce.uploadBankFile);
+  useDraftTempDocumentSync(applicationId, parsedApplicationData);
   const classes = useStyles();
   const dispatch = useDispatch();
   const [expanded, setExpanded] = useState(0);
@@ -735,7 +738,7 @@ const FinancialAssistanceForm = ({
             if (parsedApplicationData?.id) {
               await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${parsedApplicationData?.id}"`]));
             } else {
-              await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeApplicationId(applicationId)}"`]));
+              await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeApplicationId(applicationId, parsedApplicationData)}"`]));
             }
           } finally {
             // Move to next step and unblock navigation after data fetch completes
@@ -832,6 +835,15 @@ const FinancialAssistanceForm = ({
   };
 
   const handleSubmit = async () => {
+    if (uploadDependentFile && uploadDependentFile.length > 0) {
+      await Promise.all(
+        uploadDependentFile.map((file) =>
+          dispatch(
+            createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document`),
+          ),
+        ),
+      );
+    }
     if (uploadBankFile) {
       await Promise.all(
         uploadBankFile.map((file) => {
@@ -886,7 +898,8 @@ const FinancialAssistanceForm = ({
       submittedBy,
     };
 
-    dispatch(updateApplication(updateApplicationData, `update workforce application `));
+    await dispatch(updateApplication(updateApplicationData, `update workforce application `));
+    dispatch(resetAllUploadState());
 
     // dispatch(createApplicationMovement(createApplicationMovementData, `create workforce movement`));
   };

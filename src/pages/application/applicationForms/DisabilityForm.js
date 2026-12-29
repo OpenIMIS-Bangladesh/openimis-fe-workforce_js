@@ -17,7 +17,9 @@ import {
   updateApplication,
   updateWorkforceEmployee,
   createApplicationMovement,
+  resetAllUploadState,
 } from "../../../actions";
+import { useDraftTempDocumentSync } from "../../../utils/draftTempDocumentHelper";
 import EmployeeAccountInfoForm from "../EmployeeAccountInfoForm";
 import { formatApplicationeGQL } from "../../../utils/format_gql";
 import { WORKFORCE_STATUS } from "../../../constants";
@@ -84,6 +86,7 @@ const DisabilityForm = ({ workforceFactoryId, organizationType, selectedApplicat
   const documentType = useSelector((state) => state.workforce.documentType);
   const uploadFile = useSelector((state) => state.workforce.uploadFile);
   const uploadBankFile = useSelector((state) => state.workforce.uploadBankFile);
+  useDraftTempDocumentSync(applicationId, parsedApplicationData);
   const user_type = getUserType();
 
   const [formData, setFormData] = useState({
@@ -461,9 +464,11 @@ const DisabilityForm = ({ workforceFactoryId, organizationType, selectedApplicat
       );
     }
     await Promise.all(
-      uploadFile.map((file, index) => {
-        dispatch(createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId) }, `Created workforce document `));
-      }),
+      (uploadFile || []).map((file) =>
+        dispatch(
+          createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document `),
+        ),
+      ),
     );
     const submittedBy =
       user_type === WORKFORCE_USER_TYPE.APPLICANT ? "applicant" : user_type === WORKFORCE_USER_TYPE.FACTORY_ADMIN ? "factory_admin" : "UNKNOWN";
@@ -498,6 +503,7 @@ const DisabilityForm = ({ workforceFactoryId, organizationType, selectedApplicat
     // console.log("hello i am from submit", createApplicationMovementData)
     // await dispatch(createApplicationMovement(createApplicationMovementData, `create workforce movement`));
     await dispatch(updateApplication(updateApplicationData, `update workforce application `));
+    dispatch(resetAllUploadState());
   };
 
   const handleArrayFieldChange = (fieldKey, index, key, value) => {

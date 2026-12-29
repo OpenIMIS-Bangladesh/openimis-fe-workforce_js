@@ -14,10 +14,16 @@ import DialogContent from "@material-ui/core/DialogContent";
 import Webcam from "react-webcam";
 import { useDispatch, useSelector } from "react-redux";
 import { formatGQLString, decodeId, FormattedMessage } from "@openimis/fe-core";
-import { createWorkforceDocument, removeUploadedFile, setUploadedFiles } from "../actions";
+import {
+  createWorkforceDocument,
+  deleteWorkforceTempDocument,
+  removeUploadedFile,
+  setUploadedFiles,
+  upsertWorkforceTempDocument,
+} from "../actions";
 import PhotoCameraIcon from "@material-ui/icons/PhotoCamera";
 import CircularProgress from "@material-ui/core/CircularProgress";
-import { safeApplicationId } from "../utils/utils";
+import { safeApplicationId, safeDecodeId } from "../utils/utils";
 import Cropper from "react-cropper";
 
 const useStyles = makeStyles((theme) => ({
@@ -100,9 +106,21 @@ const validateFile = (file) => {
   return null;
 };
 
-const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, documentType, documentProp, uploadedBy }) => {
+const FileUploader = ({
+  fieldKey,
+  documentId,
+  onFileChange,
+  applicationId,
+  documentType,
+  documentProp,
+  uploadedBy,
+  enableTempDraftSync = false,
+  formStepNo = "",
+  itemIndex = null,
+}) => {
   const classes = useStyles();
   const dispatch = useDispatch();
+  const draftApplicationId = useSelector((state) => state.workforce.draftApplicationId);
 
   // Webcam States
   const [webcamOpen, setWebcamOpen] = useState(false);
@@ -134,6 +152,16 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
 
     if (!normalizedIncoming) {
       return normalizedExisting;
+    }
+
+    const incomingFieldKey = normalizedIncoming.fieldKey;
+    if (incomingFieldKey) {
+      const fieldKeyIndex = normalizedExisting.findIndex((item) => item?.fieldKey === incomingFieldKey);
+      if (fieldKeyIndex >= 0) {
+        const updated = [...normalizedExisting];
+        updated[fieldKeyIndex] = { ...normalizedIncoming };
+        return updated;
+      }
     }
 
     const incomingIdentity = getUploadIdentity(normalizedIncoming);
@@ -247,7 +275,11 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
         documentType: documentType,
         holder: "57",
         holderType: uploadedBy || "applicant",
+        uploadCategory: uploadedBy || "applicant",
         fieldKey: fieldKey,
+        formStepNo: formStepNo || "",
+        itemIndex: itemIndex !== undefined && itemIndex !== null ? itemIndex : null,
+        fileName: file.name,
         documentId,
       };
 
@@ -255,6 +287,27 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
         ...createDocumentData,
         holderType: "applicant",
       });
+
+      if (enableTempDraftSync && draftApplicationId) {
+        dispatch(
+          upsertWorkforceTempDocument(
+            {
+              workforceApplicationId: safeDecodeId(draftApplicationId),
+              workforceDocumentTypeId: createDocumentData.workforceDocumentTypeId,
+              formStepNo: formStepNo || "",
+              fieldKey,
+              documentType: documentType || "",
+              uploadCategory: uploadedBy || "applicant",
+              itemIndex: itemIndex !== undefined && itemIndex !== null ? itemIndex : null,
+              fileName: file.name,
+              path: responseData.file_path,
+              url: responseData.file_url,
+              holderId: "57",
+            },
+            "Upsert temp draft document",
+          ),
+        );
+      }
 
       if (uploadedBy === "dependent") {
         dispatch({
@@ -429,8 +482,24 @@ const FileUploader = ({ fieldKey, documentId, onFileChange, applicationId, docum
       dispatch({ type: removeType, payload: identifier });
 
       const currentUploadList = uploadedBy === "dependent" ? globalDependentFile : uploadedBy === "bank" ? globalBankFile : globalUploadFile;
-      const nextUploadList = (currentUploadList || []).filter((item) => getUploadIdentity(item) !== identifier);
+      const nextUploadList = (currentUploadList || []).filter((item) => {
+        if (fieldKey && item?.fieldKey === fieldKey) return false;
+        return getUploadIdentity(item) !== identifier;
+      });
       updateGlobalUploadState(nextUploadList);
+
+      if (enableTempDraftSync && draftApplicationId) {
+        dispatch(
+          deleteWorkforceTempDocument(
+            {
+              id: fileToRemove?.tempDocId || undefined,
+              workforceApplicationId: safeDecodeId(draftApplicationId),
+              fieldKey,
+            },
+            "Delete temp draft document",
+          ),
+        );
+      }
 
       if (onFileChange) {
         onFileChange(fieldKey, {

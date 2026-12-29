@@ -22,6 +22,16 @@ const mergeUploadItems = (existingItems = [], incomingItem = {}) => {
     return normalizedExisting;
   }
 
+  const incomingFieldKey = normalizedIncoming.fieldKey;
+  if (incomingFieldKey) {
+    const fieldKeyIndex = normalizedExisting.findIndex((item) => item?.fieldKey === incomingFieldKey);
+    if (fieldKeyIndex >= 0) {
+      const updated = [...normalizedExisting];
+      updated[fieldKeyIndex] = { ...normalizedIncoming };
+      return updated;
+    }
+  }
+
   const incomingIdentity = getUploadIdentity(normalizedIncoming);
   if (!incomingIdentity) {
     return [...normalizedExisting, normalizedIncoming];
@@ -470,6 +480,11 @@ function reducer(
     uploadFile: [],
     uploadDependentFile: [],
     uploadBankFile: [],
+    draftApplicationId: null,
+    fetchingTempDocuments: false,
+    fetchedTempDocuments: false,
+    tempDocuments: [],
+    errorTempDocuments: null,
 
     roles: [],
 
@@ -506,6 +521,33 @@ function reducer(
       return {
         ...state,
         uploadedFilesByField: {},
+      };
+
+    case "SET_DRAFT_APPLICATION_ID":
+      return {
+        ...state,
+        draftApplicationId: action.payload || null,
+      };
+
+    case "HYDRATE_TEMP_DOCUMENTS":
+      return {
+        ...state,
+        uploadedFilesByField: action.payload?.uploadedFilesByField || {},
+        uploadFile: action.payload?.uploadFile || [],
+        uploadDependentFile: action.payload?.uploadDependentFile || [],
+        uploadBankFile: action.payload?.uploadBankFile || [],
+      };
+
+    case "RESET_ALL_UPLOAD_STATE":
+      return {
+        ...state,
+        uploadedFilesByField: {},
+        uploadFile: [],
+        uploadDependentFile: [],
+        uploadBankFile: [],
+        draftApplicationId: null,
+        fetchedApplicationIdByClientMutationId: null,
+        tempDocuments: [],
       };
 
     case "SET_UPLOAD_FILE_DATA":
@@ -740,6 +782,29 @@ function reducer(
           worforceDocumentMap: parseData(doc?.workforceDocumentMapDocumentId),
         })),
         errorDocument: formatGraphQLError(action.payload),
+      };
+    case "WORKFORCE_TEMP_DOCUMENT_REQ":
+      return {
+        ...state,
+        fetchingTempDocuments: true,
+        fetchedTempDocuments: false,
+        tempDocuments: [],
+        errorTempDocuments: null,
+      };
+    case "WORKFORCE_TEMP_DOCUMENT_RESP":
+      return {
+        ...state,
+        fetchingTempDocuments: false,
+        fetchedTempDocuments: true,
+        tempDocuments: parseData(action.payload?.data?.workforceTempDocuments),
+        errorTempDocuments: formatGraphQLError(action.payload),
+      };
+    case "WORKFORCE_TEMP_DOCUMENT_ERR":
+      return {
+        ...state,
+        fetchingTempDocuments: false,
+        fetchedTempDocuments: false,
+        errorTempDocuments: formatServerError(action.payload),
       };
     case "WORKFORCE_OTHER_COMPENSATION_REQ":
       return {
@@ -2154,6 +2219,15 @@ function reducer(
       return dispatchMutationResp(state, "createWorkforceDocument", action);
     case "DOCUMENT_UPDATE_DOCUMENT_RESP":
       return dispatchMutationResp(state, "updateWorkforceDocument", action);
+
+    case "TEMP_DOCUMENT_MUTATION_REQ":
+      return dispatchMutationReq(state, action);
+    case "TEMP_DOCUMENT_MUTATION_ERR":
+      return dispatchMutationErr(state, action);
+    case "TEMP_DOCUMENT_UPSERT_RESP":
+      return dispatchMutationResp(state, "upsertWorkforceTempDocument", action);
+    case "TEMP_DOCUMENT_DELETE_RESP":
+      return dispatchMutationResp(state, "deleteWorkforceTempDocument", action);
 
     case "DOCUMENT_MUTATION_MAP_REQ": {
       return dispatchMutationReq(state, action);

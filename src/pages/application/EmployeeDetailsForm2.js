@@ -360,6 +360,9 @@ const EmployeeDetailsForm2 = ({
                           documentType={document.documentType}
                           documentProp={document}
                           uploadedBy={formStepNo === "employeeDependentInfo" ? "dependent" : formStepNo === "employeeBankInfo" ? "bank" : "applicant"}
+                          enableTempDraftSync={true}
+                          formStepNo={formStepNo}
+                          itemIndex={dependentIndex !== undefined ? dependentIndex : accountIndex !== undefined ? accountIndex : null}
                         />
                       ) : (
                         <FileUploader
@@ -370,6 +373,9 @@ const EmployeeDetailsForm2 = ({
                           documentProp={document}
                           // uploadedBy={formStepNo === "employeeDependentInfo" ? "dependent" : formStepNo === "employeeBankInfo" ? "bank" : "applicant"}
                           uploadedBy={formStepNo === "employeeDependentInfo" ? "dependent" : formStepNo === "employeeBankInfo" ? "bank" : "applicant"}
+                          enableTempDraftSync={true}
+                          formStepNo={formStepNo}
+                          itemIndex={dependentIndex !== undefined ? dependentIndex : accountIndex !== undefined ? accountIndex : null}
                         />
                       )}
                     </Grid>

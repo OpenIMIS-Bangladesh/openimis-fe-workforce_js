@@ -22,7 +22,9 @@ import {
   updateApplication,
   updateWorkforceEmployee,
   createApplicationMovement,
+  resetAllUploadState,
 } from "../../../actions";
+import { useDraftTempDocumentSync } from "../../../utils/draftTempDocumentHelper";
 import EmployeeAccountInfoForm from "../EmployeeAccountInfoForm";
 import { formatApplicationeGQL } from "../../../utils/format_gql";
 import { WORKFORCE_STATUS, WORKFORCE_USER_TYPE } from "../../../constants";
@@ -96,6 +98,7 @@ const EducationGrantForm = ({ workforceFactoryId, organizationType, selectedAppl
   });
   const uploadFile = useSelector((state) => state.workforce.uploadFile);
   const uploadBankFile = useSelector((state) => state.workforce.uploadBankFile);
+  useDraftTempDocumentSync(applicationId, parsedApplicationData);
   const documentType = useSelector((state) => state.workforce.documentType);
 
   const user_type = getUserType();
@@ -434,9 +437,13 @@ const EducationGrantForm = ({ workforceFactoryId, organizationType, selectedAppl
         );
       }))
     }
-    await Promise.all(uploadFile.map((file, index) => {
-      dispatch(createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId) }, `Created workforce document `));
-    }))
+    await Promise.all(
+      (uploadFile || []).map((file) =>
+        dispatch(
+          createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document `),
+        ),
+      ),
+    );
     const submittedBy =
       user_type === WORKFORCE_USER_TYPE.APPLICANT ? "applicant" : user_type === WORKFORCE_USER_TYPE.FACTORY_ADMIN ? "factory_admin" : "UNKNOWN";
     const updateApplicationData = {
@@ -456,7 +463,8 @@ const EducationGrantForm = ({ workforceFactoryId, organizationType, selectedAppl
       submittedBy,
     };
     console.log("hello i am from submit", updateApplicationData);
-    dispatch(updateApplication(updateApplicationData, `update workforce application `));
+    await dispatch(updateApplication(updateApplicationData, `update workforce application `));
+    dispatch(resetAllUploadState());
     // dispatch(createApplicationMovement(createApplicationMovementData, `create workforce movement`));
   };
 

@@ -13,9 +13,18 @@ import DisabilityForm from "./applicationForms/DisabilityForm";
 import EducationGrantForm from "./applicationForms/EducationGrantForm";
 import FinancialAssistanceForm from "./applicationForms/FinancialAssistanceForm";
 import ScholarshipApplicationForm from "./applicationForms/ScholarshipApplicationForm";
-import { getParsedApplication, getUserType } from "../../utils/utils";
+import { getParsedApplication, getUserType, safeDecodeId } from "../../utils/utils";
 import DeadlyGrantForm from "./applicationForms/DeadlyGrantForm";
-import { fetchApplicationsSummary, fetchFactoryEmployee, fetchWorkforceEmployeesSummary } from "../../actions";
+import {
+  fetchApplicationsSummary,
+  fetchFactoryEmployee,
+  fetchWorkforceEmployeesSummary,
+  fetchWorkforceTempDocuments,
+  hydrateTempDocuments,
+  resetAllUploadState,
+  setDraftApplicationId,
+} from "../../actions";
+import { buildHydrationPayloadFromTempDocs } from "../../utils/draftTempDocumentHelper";
 import ConfirmModal from "../../components/application-process/modals/ConfirmModal";
 import CustomSnackbar from "../../components/shared/CustomSnackbar";
 import EisApplicationTypeSelector from "./EisApplicationTypeSelector";
@@ -82,14 +91,49 @@ const EisMultiStepApplyForm = ({workforceFactoryId}) => {
   const reduxState = useSelector((state) => state);
   const userName = reduxState.core.user.username;
 
-  useEffect(async () => {
+  useEffect(() => {
+    let cancelled = false;
+
     const fetchData = async () => {
+      dispatch(resetAllUploadState());
+
+      if (!application_uuid) {
+        setParsedApplicationData(undefined);
+        return;
+      }
+
       const filters = [`id: "${application_uuid}"`];
       const parsedData = await dispatch(getParsedApplication(modulesManager, filters));
-      setParsedApplicationData(parsedData); // <- parsed data will now be set correctly
+      if (cancelled) return;
+
+      setParsedApplicationData(parsedData);
+
+      const decodedAppId = safeDecodeId(parsedData?.id || application_uuid);
+      if (decodedAppId) {
+        dispatch(setDraftApplicationId(decodedAppId));
+        const tempRes = await dispatch(
+          fetchWorkforceTempDocuments(modulesManager, [`workforceApplicationId: "${decodedAppId}"`]),
+        );
+        if (cancelled) return;
+
+        const edges = tempRes?.payload?.data?.workforceTempDocuments?.edges || [];
+        const tempDocs = edges.map((edge) => edge?.node).filter(Boolean);
+        dispatch(hydrateTempDocuments(buildHydrationPayloadFromTempDocs(tempDocs)));
+      }
     };
+
     fetchData();
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [application_uuid, dispatch, modulesManager]);
+
+  useEffect(() => {
+    return () => {
+      dispatch(resetAllUploadState());
+    };
+  }, [dispatch]);
 
   useEffect(() => {
       if (!workforceFactoryId && loggedInUserId && user_type === WORKFORCE_USER_TYPE.FACTORY_ADMIN) {

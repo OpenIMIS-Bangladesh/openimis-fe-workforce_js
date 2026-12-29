@@ -23,6 +23,8 @@ import {
   formatFactoryEmployeeAssignDesignationGQL,
   formatApplicationSummaryGQL,
   formatWorkforceDocumentGQL,
+  formatWorkforceTempDocumentGQL,
+  formatDeleteWorkforceTempDocumentGQL,
   formatEducationInfoGQL,
   formatEisPaymentProcessGQL,
   formatWorkforceDependentGQL,
@@ -694,6 +696,60 @@ export function fetchApplicationsSummaryDashboard(mm, filters) {
   return graphql(payload, "WORKFORCE_APPLICATIONS_DASHBOARD");
 }
 
+export function fetchEisCoordinatorDashboardApplications(filters) {
+  const projections = [
+    "id",
+    "dateCreated",
+    "associationType",
+    "status",
+    "applicationType",
+    "eisVerified",
+    "workforceEmployee{gender}",
+    "deceasedWorkerInfo",
+    "employeeAccidentInfo",
+    "employeeDependentInfo",
+    "workforceEmployeeDependentApplication{edges{node{id,relationWithWorker}}}",
+  ];
+  const countFilters = filters.filter((filterValue) => !filterValue.startsWith("orderBy"));
+  const applicationFilterString = filters.length > 0 ? `(${filters.join(", ")})` : "";
+  const countFilterString = (additionalFilters = []) => {
+    const allFilters = [...countFilters, ...additionalFilters];
+    return allFilters.length > 0 ? `(${allFilters.join(", ")})` : "";
+  };
+  const payload = `
+    query {
+      workforceApplication${applicationFilterString} {
+        totalCount
+        pageInfo { hasNextPage, hasPreviousPage, startCursor, endCursor }
+        edges {
+          node {
+            ${projections.join(",")}
+          }
+        }
+      }
+      total: workforceApplication${countFilterString()} {
+        totalCount
+      }
+      approved: workforceApplication${countFilterString(['statusIn: ["approved_by_committee"]'])} {
+        totalCount
+      }
+      rejected: workforceApplication${countFilterString(['statusIn: ["rejected"]'])} {
+        totalCount
+      }
+      factoryCount: workforceApplication${countFilterString(['statusIn: ["new"]'])} {
+        totalCount
+      }
+      associationCount: workforceApplication${countFilterString(['statusIn: ["forward_to_association"]'])} {
+        totalCount
+      }
+      eisLevelCount: workforceApplication${countFilterString(['statusNotIn: ["forward_to_association","new","draft","revert","revert_to_applicant"]'])} {
+        totalCount
+      }
+    }
+  `;
+  return graphql(payload, "WORKFORCE_EIS_COORDINATOR_DASHBOARD_APPLICATIONS");
+}
+
 export function fetchApplicationStatusCounts(filters = []) {
   const filterString = filters.length > 0 ? `(${filters.join(", ")})` : "";
   const approvedFilterString = `(statusIn: ["approved_by_committee"]${filters.length > 0 ? `, ${filters.join(", ")}` : ""})`;
@@ -1277,6 +1333,58 @@ export function createWorkforceDocument(workforceDocumentType, clientMutationLab
     requestedDateTime,
   });
 }
+
+export function fetchWorkforceTempDocuments(mm, filters) {
+  const projections = [
+    "id",
+    "formStepNo",
+    "fieldKey",
+    "documentType",
+    "uploadCategory",
+    "itemIndex",
+    "fileName",
+    "path",
+    "url",
+    "workforceApplication{id}",
+    "workforceDocumentType{id,fieldId,documentType,formStepNo,nameEn,nameBn,mandatoryForApplicant}",
+  ];
+  const payload = formatPageQueryWithCount("workforceTempDocuments", filters, projections);
+  return graphql(payload, "WORKFORCE_TEMP_DOCUMENT");
+}
+
+export function upsertWorkforceTempDocument(tempDoc, clientMutationLabel) {
+  const mutation = formatMutation("upsertWorkforceTempDocument", formatWorkforceTempDocumentGQL(tempDoc), clientMutationLabel);
+  const requestedDateTime = new Date();
+  return graphql(mutation.payload, ["TEMP_DOCUMENT_MUTATION_REQ", "TEMP_DOCUMENT_UPSERT_RESP", "TEMP_DOCUMENT_MUTATION_ERR"], {
+    clientMutationId: mutation.clientMutationId,
+    clientMutationLabel,
+    requestedDateTime,
+  });
+}
+
+export function deleteWorkforceTempDocument(tempDoc, clientMutationLabel) {
+  const mutation = formatMutation("deleteWorkforceTempDocument", formatDeleteWorkforceTempDocumentGQL(tempDoc), clientMutationLabel);
+  const requestedDateTime = new Date();
+  return graphql(mutation.payload, ["TEMP_DOCUMENT_MUTATION_REQ", "TEMP_DOCUMENT_DELETE_RESP", "TEMP_DOCUMENT_MUTATION_ERR"], {
+    clientMutationId: mutation.clientMutationId,
+    clientMutationLabel,
+    requestedDateTime,
+  });
+}
+
+export const setDraftApplicationId = (applicationId) => ({
+  type: "SET_DRAFT_APPLICATION_ID",
+  payload: applicationId,
+});
+
+export const hydrateTempDocuments = (payload) => ({
+  type: "HYDRATE_TEMP_DOCUMENTS",
+  payload,
+});
+
+export const resetAllUploadState = () => ({
+  type: "RESET_ALL_UPLOAD_STATE",
+});
 
 export function updateWorkforceDocument(workforceDocumentType, clientMutationLabel) {
   const mutation = formatMutation("updateWorkforceDocument", formatWorkforceDocumentGQL(workforceDocumentType), clientMutationLabel);

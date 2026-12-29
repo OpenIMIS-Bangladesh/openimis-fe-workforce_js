@@ -591,6 +591,31 @@ export function formatWorkforceDocumentGQL(workforceDocumentType) {
   `;
 }
 
+export function formatWorkforceTempDocumentGQL(doc) {
+  return `
+    ${doc?.id ? `id: "${doc.id}"` : ""}
+    ${doc?.workforceApplicationId ? `workforceApplicationId: "${doc.workforceApplicationId}"` : ""}
+    ${doc?.workforceDocumentTypeId ? `workforceDocumentTypeId: "${doc.workforceDocumentTypeId}"` : ""}
+    ${doc?.formStepNo ? `formStepNo: "${formatGQLString(doc.formStepNo)}"` : ""}
+    ${doc?.fieldKey ? `fieldKey: "${formatGQLString(doc.fieldKey)}"` : ""}
+    ${doc?.documentType ? `documentType: "${formatGQLString(doc.documentType)}"` : ""}
+    ${doc?.uploadCategory ? `uploadCategory: "${formatGQLString(doc.uploadCategory)}"` : ""}
+    ${doc?.itemIndex !== null && doc?.itemIndex !== undefined && doc?.itemIndex !== "" ? `itemIndex: ${Number(doc.itemIndex)}` : ""}
+    ${doc?.fileName ? `fileName: "${formatGQLString(doc.fileName)}"` : ""}
+    ${doc?.path ? `path: "${formatGQLString(doc.path)}"` : ""}
+    ${doc?.url ? `url: "${formatGQLString(doc.url)}"` : ""}
+    ${doc?.holderId ? `holderId: "${doc.holderId}"` : ""}
+  `;
+}
+
+export function formatDeleteWorkforceTempDocumentGQL(doc) {
+  return `
+    ${doc?.id ? `id: "${doc.id}"` : ""}
+    ${doc?.workforceApplicationId ? `workforceApplicationId: "${doc.workforceApplicationId}"` : ""}
+    ${doc?.fieldKey ? `fieldKey: "${formatGQLString(doc.fieldKey)}"` : ""}
+  `;
+}
+
 export function formatWorkforceDocumentMapGQL(workforceDocumentType) {
   return `
     ${workforceDocumentType?.id ? `id: "${workforceDocumentType?.id}"` : ""}

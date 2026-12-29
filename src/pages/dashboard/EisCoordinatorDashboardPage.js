@@ -26,7 +26,13 @@ import {
   ButtonGroup,
 } from "@material-ui/core";
 import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
-import { fetchSummaryApplications, fetchApplicationsSummary, fetchWorkforceAllAssociationSummary, fetchWorkforceEisPaymentDisbursementStage, fetchApplicationsSummaryDashboard, fetchApplicationStatusCounts } from "../../actions";
+import {
+  fetchSummaryApplications,
+  fetchApplicationsSummary,
+  fetchWorkforceAllAssociationSummary,
+  fetchWorkforceEisPaymentDisbursementStage,
+  fetchEisCoordinatorDashboardApplications,
+} from "../../actions";
 import { calculateAge, getUserType, getUserTypeFromRights, safeParse } from "../../utils/utils";
 import { fetchApplicationByDate, fetchGenderWiseApplicationMatrixByDate, fetchApplicationMonthWise } from "../../actions";
 import { WORKFORCE_USER_TYPE, APP_TYPE_DASHBOARD_EN, APP_TYPE_DASHBOARD_BN, APPLICANT_TYPE_BN, APPLICANT_TYPE_EN, STATUS_MAP_EN, STATUS_MAP_BN } from "../../constants";
@@ -316,9 +322,7 @@ const AdvisorApprovedApplications = ({ summaryData = [] }) => {
           </AccordionSummary>
           <AccordionDetails className={classes.accordionDetails}>
             <Card style={{ width: "100%" }}>
-              <CardContent>
-                {expanded === item.id && <ApplicationProcessSearcher summaryId={item.id} approvedButton={1} roleIds={["49"]} meetingForwardButton={0} />}
-              </CardContent>
+              <CardContent>{expanded === item.id && <ApplicationProcessSearcher summaryId={item.id} approvedButton={1} roleIds={["49"]} meetingForwardButton={0} />}</CardContent>
             </Card>
           </AccordionDetails>
         </Accordion>
@@ -467,11 +471,7 @@ const ApplicationStatus = () => {
           <>
             <Card className={classes.tableContainer} style={{ marginTop: 10 }}>
               <CardContent>
-                <ApplicationProcessSearcher
-                  nidFilters={[`workforceEmployee_Nid: "${nid}"`]}
-                  onDataLoaded={(data) => setHasResults(data && data.length > 0)}
-                  disableButtons={1}
-                />
+                <ApplicationProcessSearcher nidFilters={[`workforceEmployee_Nid: "${nid}"`]} onDataLoaded={(data) => setHasResults(data && data.length > 0)} disableButtons={1} />
               </CardContent>
             </Card>
 
@@ -543,9 +543,7 @@ const filterPaymentRecordsByOverallFilters = (records, filters) => {
     if (to && (!submissionDate || submissionDate > to)) return false;
 
     if (!accidentFrom && !accidentTo) return true;
-    const accidentInfo = typeof application.employeeAccidentInfo === "string"
-      ? safeParse(application.employeeAccidentInfo)
-      : application.employeeAccidentInfo;
+    const accidentInfo = typeof application.employeeAccidentInfo === "string" ? safeParse(application.employeeAccidentInfo) : application.employeeAccidentInfo;
     const accidentDate = accidentInfo?.accidentDate ? new Date(accidentInfo.accidentDate) : null;
     if (!accidentDate) return false;
     if (accidentFrom && accidentDate < accidentFrom) return false;
@@ -554,7 +552,7 @@ const filterPaymentRecordsByOverallFilters = (records, filters) => {
   });
 };
 
-const Dashboard = ({selectedMenu}) => {
+const Dashboard = ({ selectedMenu }) => {
   const dispatch = useDispatch();
   const theme = useTheme();
   const history = useHistory();
@@ -722,20 +720,23 @@ const Dashboard = ({selectedMenu}) => {
         }
 
         const amountsByType = payload?.data?.amounts_by_application_type || [];
-        const totals = amountsByType.reduce((result, row) => {
-          const applicationType = String(row?.workforce_application__application_type || "").toLowerCase();
-          const isDeath = ["financialasistant", "financialassistance"].includes(applicationType);
-          const isDisability = applicationType === "disabilityassistance";
-          if (!isDeath && !isDisability) return result;
+        const totals = amountsByType.reduce(
+          (result, row) => {
+            const applicationType = String(row?.workforce_application__application_type || "").toLowerCase();
+            const isDeath = ["financialasistant", "financialassistance"].includes(applicationType);
+            const isDisability = applicationType === "disabilityassistance";
+            if (!isDeath && !isDisability) return result;
 
-          const key = isDeath ? "death" : "disability";
-          result.paid[key] += Number(row?.total_paid) || 0;
-          result.lifetime[key] += Number(row?.total_approved) || 0;
-          return result;
-        }, {
-          paid: { death: 0, disability: 0 },
-          lifetime: { death: 0, disability: 0 },
-        });
+            const key = isDeath ? "death" : "disability";
+            result.paid[key] += Number(row?.total_paid) || 0;
+            result.lifetime[key] += Number(row?.total_approved) || 0;
+            return result;
+          },
+          {
+            paid: { death: 0, disability: 0 },
+            lifetime: { death: 0, disability: 0 },
+          },
+        );
         setFinancialCounts(totals);
       } catch (error) {
         console.error("Failed to load financial overview", error);
@@ -799,10 +800,7 @@ const Dashboard = ({selectedMenu}) => {
           },
           { total: 0, approved: 0, cancelled: 0, processing: 0 },
         );
-        totalsCalc.processing = Math.max(
-          0,
-          totalsCalc.total - totalsCalc.approved - totalsCalc.cancelled,
-        );
+        totalsCalc.processing = Math.max(0, totalsCalc.total - totalsCalc.approved - totalsCalc.cancelled);
 
         setTableRows(rows);
         setTotals(totalsCalc);
@@ -817,7 +815,7 @@ const Dashboard = ({selectedMenu}) => {
           genderRes = response.payload?.data?.workforceGenderwiseMatrix[0] || [];
         });
 
-      const appCounts = [
+        const appCounts = [
           { type: applicantTypeNames["maleDependent"], count: genderRes.maleDependent },
           { type: applicantTypeNames["femaleDependent"], count: genderRes.femaleDependent },
           { type: applicantTypeNames["totalDependent"], count: genderRes.totalDependent },
@@ -870,34 +868,26 @@ const Dashboard = ({selectedMenu}) => {
       if (toDate) dashboardFilters.push(`dateCreatedTo: "${toDate}"`);
       if (association !== "all") dashboardFilters.push(`associationTypeIn: ["${association.toUpperCase()}"]`);
 
-      dispatch(fetchApplicationsSummaryDashboard(modulesManager, dashboardFilters)).then((res) => {
+      dispatch(fetchEisCoordinatorDashboardApplications(dashboardFilters)).then((res) => {
         const response = parseData(res?.payload?.data?.workforceApplication);
-        const formData = Array.isArray(response) ? response.map((application) => {
-          const parsedMetadata = safeParse(application?.metadata);
-          const parsedApplicantInfo = safeParse(application?.applicantInfo);
-          const parsedDeceasedWorkerInfo = safeParse(application?.deceasedWorkerInfo);
-          const parsedEmployeeAccidentInfo = safeParse(application?.employeeAccidentInfo);
-          // const parsedEmployeeDependentInfo = JSON.parse(application?.employeeDependentInfo)
-          // const parsedEmployeeBankInfo = JSON.parse(application?.employeeBankInfo)
+        const formData = Array.isArray(response)
+          ? response.map((application) => {
+              const parsedDeceasedWorkerInfo = safeParse(application?.deceasedWorkerInfo);
+              const parsedEmployeeAccidentInfo = safeParse(application?.employeeAccidentInfo);
 
-          return {
-            ...application,
-            applicantInfo: parsedApplicantInfo,
-            metadata: parsedMetadata,
-            deceasedWorkerInfo: parsedDeceasedWorkerInfo,
-            employeeAccidentInfo: parsedEmployeeAccidentInfo,
-            // employeeDependentInfo:JSON.parse(parsedEmployeeDependentInfo),
-            // employeeBankInfo:JSON.parse(parsedEmployeeBankInfo)
-          };
-        }) : [];
+              return {
+                ...application,
+                deceasedWorkerInfo: parsedDeceasedWorkerInfo,
+                employeeAccidentInfo: parsedEmployeeAccidentInfo,
+              };
+            })
+          : [];
         const filteredApplications = formData.filter((application) => {
           if (association !== "all") {
             if (application?.associationType?.toLowerCase() !== association.toLowerCase()) return false;
           }
 
-          const accidentInfo = typeof application?.employeeAccidentInfo === "string"
-            ? safeParse(application.employeeAccidentInfo)
-            : application?.employeeAccidentInfo;
+          const accidentInfo = typeof application?.employeeAccidentInfo === "string" ? safeParse(application.employeeAccidentInfo) : application?.employeeAccidentInfo;
           const accidentDate = accidentInfo?.accidentDate;
           if (!accFromDate && !accToDate) return true;
           if (!accidentDate) return false;
@@ -913,16 +903,18 @@ const Dashboard = ({selectedMenu}) => {
           return true;
         });
 
-        setApplications(filteredApplications);
-        setBeneficiaryCounts(getFilteredBeneficiaryCounts(filteredApplications));
-        setMarriageStatus(getMarriageStatusCounts(filteredApplications));
-        setBeneficiaryMonitoring(getBeneficiaryMonitoringCounts(filteredApplications));
-        console.log({ fromEISAdvisor: formData });
-      });
-
-      const statusCountFilters = dashboardFilters.filter((filterValue) => !filterValue.startsWith("orderBy"));
-      dispatch(fetchApplicationStatusCounts(statusCountFilters)).then((res) => {
         const counts = res?.payload?.data || {};
+        const hasAccidentDateFilter = Boolean(accFromDate || accToDate);
+        setPipelineCounts((current) => ({
+          ...current,
+          factory: hasAccidentDateFilter
+            ? filteredApplications.filter((application) => application.status === "new").length
+            : Number(counts.factoryCount?.totalCount) || 0,
+          association: hasAccidentDateFilter
+            ? filteredApplications.filter((application) => application.status === "forward_to_association").length
+            : Number(counts.associationCount?.totalCount) || 0,
+          eisLevelCount:Number(counts.eisLevelCount?.totalCount)
+        }));
         const total = Number(counts.total?.totalCount) || 0;
         const approved = Number(counts.approved?.totalCount) || 0;
         const rejected = Number(counts.rejected?.totalCount) || 0;
@@ -931,6 +923,12 @@ const Dashboard = ({selectedMenu}) => {
           { name: chartLabels.approved, value: approved, color: "#68b88cff" },
           { name: chartLabels.rejected, value: rejected, color: "#d48aa3ff" },
         ]);
+
+        setApplications(filteredApplications);
+        setBeneficiaryCounts(getFilteredBeneficiaryCounts(filteredApplications));
+        setMarriageStatus(getMarriageStatusCounts(filteredApplications));
+        setBeneficiaryMonitoring(getBeneficiaryMonitoringCounts(filteredApplications));
+        console.log({ fromEISAdvisor: formData });
       });
 
       dispatch(fetchWorkforceEisPaymentDisbursementStage({ isDisbursed: true }, modulesManager)).then((r) => {
@@ -955,6 +953,11 @@ const Dashboard = ({selectedMenu}) => {
     const found = applicationCounts.find((item) => item.type === applicantTypeNames[key]);
     return found ? found.count : 0;
   };
+
+  console.log(
+    "waiting at factory level",
+    applications?.filter((item) => item.status === "new"),
+  );
   const filteredDisbursedApplication = filterPaymentRecordsByOverallFilters(disbursedApplication, {
     fromDate,
     toDate,
@@ -1016,27 +1019,24 @@ const Dashboard = ({selectedMenu}) => {
 
       {/* --- 2. GENERAL DASHBOARD (PREVIOUS CARDS) --- */}
       <Grid item xs={12}>
-        <DashboardCard
-          title={<FormattedMessage id="workforce.dashboard.pipeline" />}
-          subtitle={<FormattedMessage id="workforce.dashboard.pipeline.subtitle" />}
-        >
+        <DashboardCard title={<FormattedMessage id="workforce.dashboard.pipeline" />} subtitle={<FormattedMessage id="workforce.dashboard.pipeline.subtitle" />}>
           <Grid container spacing={4}>
             <Grid item xs={4}>
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.pipeline.factory" />}
-                count={applications!==null ? applications?.filter((item) => item.status === "new").length : 0}
+                count={pipelineCounts.factory}
               />
             </Grid>
             <Grid item xs={4}>
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.pipeline.association" />}
-                count={applications!==null ? applications?.filter((item) => item.status === "forward_to_association").length: 0}
+                count={pipelineCounts.association}
               />
             </Grid>
             <Grid item xs={4}>
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.pipeline.eis" />}
-                count={applications!==null ? applications?.filter((item) => item.status != "forward_to_association" || item.status != "new" || item.status != "draft").length: 0}
+                count={applications !== null ? pipelineCounts.eisLevelCount : 0}
               />
             </Grid>
           </Grid>
@@ -1051,11 +1051,11 @@ const Dashboard = ({selectedMenu}) => {
           <Box pl={2} mb={2}>
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.pending.death" />}
-              count={applications!==null ? applications?.filter((item) => item.applicationType === "financialAssistance" && item?.eisVerified).length: 0}
+              count={applications !== null ? applications?.filter((item) => item.applicationType === "financialAssistance" && item?.eisVerified).length : 0}
             />
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.pending.disability" />}
-              count={applications!==null ? applications?.filter((item) => item.applicationType === "disabilityAssistance" && item?.eisVerified).length: 0}
+              count={applications !== null ? applications?.filter((item) => item.applicationType === "disabilityAssistance" && item?.eisVerified).length : 0}
             />
           </Box>
           <Typography variant="subtitle2" style={{ color: "#d32f2f" }}>
@@ -1064,21 +1064,18 @@ const Dashboard = ({selectedMenu}) => {
           <Box pl={2}>
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.pending.death" />}
-              count={applications!==null ? applications?.filter((item) => item.applicationType === "financialAssistance" && !item?.eisVerified).length: 0}
+              count={applications !== null ? applications?.filter((item) => item.applicationType === "financialAssistance" && !item?.eisVerified).length : 0}
             />
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.pending.disability" />}
-              count={applications!==null ? applications?.filter((item) => item.applicationType === "disabilityAssistance" && !item?.eisVerified).length: 0}
+              count={applications !== null ? applications?.filter((item) => item.applicationType === "disabilityAssistance" && !item?.eisVerified).length : 0}
             />
           </Box>
         </DashboardCard>
       </Grid>
 
       <Grid item xs={12} md={4}>
-        <DashboardCard
-          title={<FormattedMessage id="workforce.dashboard.overview" />}
-          subtitle={<FormattedMessage id="workforce.dashboard.overview.subtitle" />}
-        >
+        <DashboardCard title={<FormattedMessage id="workforce.dashboard.overview" />} subtitle={<FormattedMessage id="workforce.dashboard.overview.subtitle" />}>
           <Typography variant="subtitle2" style={{ marginTop: 10 }}>
             <FormattedMessage id="workforce.dashboard.overview.death" />
           </Typography>
@@ -1086,23 +1083,27 @@ const Dashboard = ({selectedMenu}) => {
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.overview.deadMale" />}
               count={
-                applications!==null ? applications?.filter(
-                  (item) =>
-                    item.applicationType === "financialAssistance" &&
-                    item?.status === "approved_by_committee" &&
-                    item?.deceasedWorkerInfo?.gender?.name === "workforce.gender.male",
-                ).length: 0
+                applications !== null
+                  ? applications?.filter(
+                      (item) =>
+                        item.applicationType === "financialAssistance" &&
+                        item?.status === "approved_by_committee" &&
+                        item?.deceasedWorkerInfo?.gender?.name === "workforce.gender.male",
+                    ).length
+                  : 0
               }
             />
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.overview.deadFemale" />}
               count={
-                applications!==null ? applications?.filter(
-                  (item) =>
-                    item.applicationType === "financialAssistance" &&
-                    item?.status === "approved_by_committee" &&
-                    item?.deceasedWorkerInfo?.gender?.name === "workforce.gender.female",
-                ).length : 0
+                applications !== null
+                  ? applications?.filter(
+                      (item) =>
+                        item.applicationType === "financialAssistance" &&
+                        item?.status === "approved_by_committee" &&
+                        item?.deceasedWorkerInfo?.gender?.name === "workforce.gender.female",
+                    ).length
+                  : 0
               }
             />
           </Box>
@@ -1113,23 +1114,25 @@ const Dashboard = ({selectedMenu}) => {
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.overview.maleWorker" />}
               count={
-                applications!==null ? applications?.filter(
-                  (item) =>
-                    item.applicationType === "disabilityAssistance" &&
-                    item?.status === "approved_by_committee" &&
-                    item?.workforceEmployee?.gender === "workforce.gender.male",
-                ).length: 0
+                applications !== null
+                  ? applications?.filter(
+                      (item) =>
+                        item.applicationType === "disabilityAssistance" && item?.status === "approved_by_committee" && item?.workforceEmployee?.gender === "workforce.gender.male",
+                    ).length
+                  : 0
               }
             />
             <StatRow
               label={<FormattedMessage id="workforce.dashboard.overview.femaleWorker" />}
               count={
-                applications!==null ? applications?.filter(
-                  (item) =>
-                    item.applicationType === "disabilityAssistance" &&
-                    item?.status === "approved_by_committee" &&
-                    item?.workforceEmployee?.gender === "workforce.gender.female",
-                ).length: 0
+                applications !== null
+                  ? applications?.filter(
+                      (item) =>
+                        item.applicationType === "disabilityAssistance" &&
+                        item?.status === "approved_by_committee" &&
+                        item?.workforceEmployee?.gender === "workforce.gender.female",
+                    ).length
+                  : 0
               }
             />
           </Box>
@@ -1137,10 +1140,7 @@ const Dashboard = ({selectedMenu}) => {
       </Grid>
 
       <Grid item xs={12} md={4}>
-        <DashboardCard
-          title={<FormattedMessage id="workforce.dashboard.beneficiary" />}
-          subtitle={<FormattedMessage id="workforce.dashboard.beneficiary.subtitle" />}
-        >
+        <DashboardCard title={<FormattedMessage id="workforce.dashboard.beneficiary" />} subtitle={<FormattedMessage id="workforce.dashboard.beneficiary.subtitle" />}>
           <StatRow
             label={<FormattedMessage id="workforce.dashboard.beneficiary.male" />}
             count={getBeneficiaryCount("maleDependent")}
@@ -1174,31 +1174,31 @@ const Dashboard = ({selectedMenu}) => {
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.accidentSegregation.workplace" />}
                 count={
-                  applications!==null ? applications?.filter(
-                    (item) =>
-                      item.applicationType === "financialAssistance" &&
-                      item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.workplace",
-                  ).length: 0
+                  applications !== null
+                    ? applications?.filter(
+                        (item) => item.applicationType === "financialAssistance" && item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.workplace",
+                      ).length
+                    : 0
                 }
               />
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.accidentSegregation.commuting" />}
                 count={
-                  applications!==null ? applications?.filter(
-                    (item) =>
-                      item.applicationType === "financialAssistance" &&
-                      item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.commuting",
-                  ).length: 0
+                  applications !== null
+                    ? applications?.filter(
+                        (item) => item.applicationType === "financialAssistance" && item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.commuting",
+                      ).length
+                    : 0
                 }
               />
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.accidentSegregation.rta" />}
                 count={
-                  applications!==null ? applications?.filter(
-                    (item) =>
-                      item.applicationType === "financialAssistance" &&
-                      item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.onDutyRTA",
-                  ).length: 0
+                  applications !== null
+                    ? applications?.filter(
+                        (item) => item.applicationType === "financialAssistance" && item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.onDutyRTA",
+                      ).length
+                    : 0
                 }
               />
             </Grid>
@@ -1209,31 +1209,31 @@ const Dashboard = ({selectedMenu}) => {
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.accidentSegregation.workplace" />}
                 count={
-                  applications!==null ? applications?.filter(
-                    (item) =>
-                      item.applicationType === "disabilityAssistance" &&
-                      item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.workplace",
-                  ).length: 0
+                  applications !== null
+                    ? applications?.filter(
+                        (item) => item.applicationType === "disabilityAssistance" && item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.workplace",
+                      ).length
+                    : 0
                 }
               />
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.accidentSegregation.commuting" />}
                 count={
-                  applications!==null ? applications?.filter(
-                    (item) =>
-                      item.applicationType === "financialAssistance" &&
-                      item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.commuting",
-                  ).length: 0
+                  applications !== null
+                    ? applications?.filter(
+                        (item) => item.applicationType === "financialAssistance" && item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.commuting",
+                      ).length
+                    : 0
                 }
               />
               <StatRow
                 label={<FormattedMessage id="workforce.dashboard.accidentSegregation.rta" />}
                 count={
-                  applications!==null ? applications?.filter(
-                    (item) =>
-                      item.applicationType === "financialAssistance" &&
-                      item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.onDutyRTA",
-                  ).length: 0
+                  applications !== null
+                    ? applications?.filter(
+                        (item) => item.applicationType === "financialAssistance" && item?.employeeAccidentInfo?.accidentMainType === "workforce.accident.mainType.onDutyRTA",
+                      ).length
+                    : 0
                 }
               />
             </Grid>
@@ -1248,27 +1248,15 @@ const Dashboard = ({selectedMenu}) => {
               <Typography variant="subtitle2" style={{ marginTop: 10, color: "#2e7d32" }}>
                 <FormattedMessage id="workforce.dashboard.financial.paidTillNow" />
               </Typography>
-              <StatRow
-                label={<FormattedMessage id="workforce.dashboard.financial.deathTotal" />}
-                count={`৳ ${financialCounts.paid.death.toFixed(2)}`}
-              />
-              <StatRow
-                label={<FormattedMessage id="workforce.dashboard.financial.disabilityTotal" />}
-                count={`৳ ${financialCounts.paid.disability.toFixed(2)}`}
-              />
+              <StatRow label={<FormattedMessage id="workforce.dashboard.financial.deathTotal" />} count={`৳ ${financialCounts.paid.death.toFixed(2)}`} />
+              <StatRow label={<FormattedMessage id="workforce.dashboard.financial.disabilityTotal" />} count={`৳ ${financialCounts.paid.disability.toFixed(2)}`} />
             </Grid>
             <Grid item xs={6}>
               <Typography variant="subtitle2" style={{ marginTop: 10, color: "#ed6c02" }}>
                 <FormattedMessage id="workforce.dashboard.financial.approxLifetime" />
               </Typography>
-              <StatRow
-                label={<FormattedMessage id="workforce.dashboard.financial.deathTotal" />}
-                count={`৳ ${financialCounts.lifetime.death.toFixed(2)}`}
-              />
-              <StatRow
-                label={<FormattedMessage id="workforce.dashboard.financial.disabilityTotal" />}
-                count={`৳ ${financialCounts.lifetime.disability.toFixed(2)}`}
-              />
+              <StatRow label={<FormattedMessage id="workforce.dashboard.financial.deathTotal" />} count={`৳ ${financialCounts.lifetime.death.toFixed(2)}`} />
+              <StatRow label={<FormattedMessage id="workforce.dashboard.financial.disabilityTotal" />} count={`৳ ${financialCounts.lifetime.disability.toFixed(2)}`} />
             </Grid>
           </Grid>
         </DashboardCard>
@@ -1499,13 +1487,13 @@ const PendingMeetingSheet = ({ summaryData = [] }) => {
               <strong>{item.name}</strong>
             </Typography>
             <Typography variant="body2" color="textSecondary" style={{ marginLeft: "auto" }}>
-              {locale==="en"?STATUS_MAP_EN[item?.status] :STATUS_MAP_BN[item?.status]} |{item.meetingDate} | {item.month} {item.year}
+              {locale === "en" ? STATUS_MAP_EN[item?.status] : STATUS_MAP_BN[item?.status]} |{item.meetingDate} | {item.month} {item.year}
             </Typography>
           </AccordionSummary>
           <AccordionDetails className={classes.AccordionDetails}>
             <Card style={{ width: "100%" }}>
               <CardContent>
-                <ApplicationProcessSearcher summaryId={item.id} pendingMeetingSheet={true} summaryData={item}/>
+                <ApplicationProcessSearcher summaryId={item.id} pendingMeetingSheet={true} summaryData={item} />
               </CardContent>
             </Card>
           </AccordionDetails>
@@ -1517,12 +1505,7 @@ const PendingMeetingSheet = ({ summaryData = [] }) => {
 
 // ------------------------------------------------------------
 
-const FEMALE_BENEFICIARY_RELATIONS = new Set([
-  "workforce.relation.daughter",
-  "workforce.relation.mother",
-  "workforce.relation.wife",
-  "workforce.relation.sister",
-]);
+const FEMALE_BENEFICIARY_RELATIONS = new Set(["workforce.relation.daughter", "workforce.relation.mother", "workforce.relation.wife", "workforce.relation.sister"]);
 
 const flattenDependents = (value) => {
   if (Array.isArray(value)) return value;
@@ -1531,111 +1514,107 @@ const flattenDependents = (value) => {
   return [value];
 };
 
-const getFilteredBeneficiaryCounts = (applications) => applications.reduce(
-  (counts, application) => {
-    if (application?.status === "draft") return counts;
-    const tableDependents = application?.workforceEmployeeDependentApplication
-      || application?.workforceEmployeeDependent;
-    const dependents = flattenDependents(tableDependents);
+const getFilteredBeneficiaryCounts = (applications) =>
+  applications.reduce(
+    (counts, application) => {
+      if (application?.status === "draft") return counts;
+      const tableDependents = application?.workforceEmployeeDependentApplication || application?.workforceEmployeeDependent;
+      const dependents = flattenDependents(tableDependents);
 
-    dependents.forEach((dependent) => {
-      const relation = dependent?.relationWithWorker || dependent?.relationType || dependent?.relation || "";
+      dependents.forEach((dependent) => {
+        const relation = dependent?.relationWithWorker || dependent?.relationType || dependent?.relation || "";
 
-      if (FEMALE_BENEFICIARY_RELATIONS.has(relation)) {
-        counts.female += 1;
-      } else {
-        counts.male += 1;
-      }
-    });
+        if (FEMALE_BENEFICIARY_RELATIONS.has(relation)) {
+          counts.female += 1;
+        } else {
+          counts.male += 1;
+        }
+      });
 
-    counts.total = counts.male + counts.female;
-    return counts;
-  },
-  { male: 0, female: 0, total: 0 },
-);
+      counts.total = counts.male + counts.female;
+      return counts;
+    },
+    { male: 0, female: 0, total: 0 },
+  );
 
-const getMarriageStatusCounts = (applications) => applications.reduce(
-  (counts, application) => {
-    const dependents = safeParse(application?.employeeDependentInfo);
-    if (!Array.isArray(dependents)) return counts;
+const getMarriageStatusCounts = (applications) =>
+  applications.reduce(
+    (counts, application) => {
+      const dependents = safeParse(application?.employeeDependentInfo);
+      if (!Array.isArray(dependents)) return counts;
 
-    dependents.forEach((dependent) => {
-      const relation = dependent?.relationWithWorker || dependent?.relationType;
-      const maritalStatus = dependent?.maritalStatus;
+      dependents.forEach((dependent) => {
+        const relation = dependent?.relationWithWorker || dependent?.relationType;
+        const maritalStatus = dependent?.maritalStatus;
 
-      if (relation === "workforce.relation.wife" && maritalStatus === "workforce.marital_status.widow") {
-        counts.unmarriedWidow += 1;
-      } else if (relation === "workforce.relation.husband" && maritalStatus === "workforce.marital_status.widower") {
-        counts.unmarriedWidower += 1;
-      } else if (relation === "workforce.relation.sister" && maritalStatus === "workforce.marital_status.single") {
-        counts.unmarriedSister += 1;
-      } else if (
-        relation === "workforce.relation.daughter"
-        && maritalStatus === "workforce.marital_status.single"
-      ) {
-        counts.unmarriedDaughter += 1;
-      } else if (
-        ["workforce.relation.grand_daughter", "workforce.relation.grand_daughter_from_daughter"].includes(relation)
-        && maritalStatus === "workforce.marital_status.single"
-      ) {
-        counts.unmarriedGrandDaughter += 1;
-      }
-    });
+        if (relation === "workforce.relation.wife" && maritalStatus === "workforce.marital_status.widow") {
+          counts.unmarriedWidow += 1;
+        } else if (relation === "workforce.relation.husband" && maritalStatus === "workforce.marital_status.widower") {
+          counts.unmarriedWidower += 1;
+        } else if (relation === "workforce.relation.sister" && maritalStatus === "workforce.marital_status.single") {
+          counts.unmarriedSister += 1;
+        } else if (relation === "workforce.relation.daughter" && maritalStatus === "workforce.marital_status.single") {
+          counts.unmarriedDaughter += 1;
+        } else if (
+          ["workforce.relation.grand_daughter", "workforce.relation.grand_daughter_from_daughter"].includes(relation) &&
+          maritalStatus === "workforce.marital_status.single"
+        ) {
+          counts.unmarriedGrandDaughter += 1;
+        }
+      });
 
-    return counts;
-  },
-  {
-    unmarriedWidow: 0,
-    unmarriedWidower: 0,
-    unmarriedSister: 0,
-    unmarriedDaughter: 0,
-    unmarriedGrandDaughter: 0,
-  },
-);
+      return counts;
+    },
+    {
+      unmarriedWidow: 0,
+      unmarriedWidower: 0,
+      unmarriedSister: 0,
+      unmarriedDaughter: 0,
+      unmarriedGrandDaughter: 0,
+    },
+  );
 
-const getBeneficiaryMonitoringCounts = (applications) => applications.reduce(
-  (counts, application) => {
-    const dependents = safeParse(application?.employeeDependentInfo);
-    if (!Array.isArray(dependents)) return counts;
+const getBeneficiaryMonitoringCounts = (applications) =>
+  applications.reduce(
+    (counts, application) => {
+      const dependents = safeParse(application?.employeeDependentInfo);
+      if (!Array.isArray(dependents)) return counts;
 
-    dependents.forEach((dependent) => {
-      const age = calculateAge(dependent?.birthDate);
-      const relation = dependent?.relationWithWorker || dependent?.relationType;
-      const maritalStatus = dependent?.maritalStatus;
-      const isFemale = [
-        "workforce.relation.wife",
-        "workforce.relation.daughter",
-        "workforce.relation.sister",
-        "workforce.relation.grand_daughter",
-        "workforce.relation.grand_daughter_from_daughter",
-      ].includes(relation);
+      dependents.forEach((dependent) => {
+        const age = calculateAge(dependent?.birthDate);
+        const relation = dependent?.relationWithWorker || dependent?.relationType;
+        const maritalStatus = dependent?.maritalStatus;
+        const isFemale = [
+          "workforce.relation.wife",
+          "workforce.relation.daughter",
+          "workforce.relation.sister",
+          "workforce.relation.grand_daughter",
+          "workforce.relation.grand_daughter_from_daughter",
+        ].includes(relation);
 
-      if (age >= 17 && age < 18) {
-        counts.almost18 += 1;
-      }
-      if (age >= 18 && isFemale && maritalStatus === "workforce.marital_status.single") {
-        counts.adultFemaleUnmarried += 1;
-      }
-      if (age > 60) {
-        counts.elderly += 1;
-      }
-      if (
-        age < 35
-        && ["workforce.marital_status.widow", "workforce.marital_status.widower"].includes(maritalStatus)
-      ) {
-        counts.widowUnder35 += 1;
-      }
-    });
+        if (age >= 17 && age < 18) {
+          counts.almost18 += 1;
+        }
+        if (age >= 18 && isFemale && maritalStatus === "workforce.marital_status.single") {
+          counts.adultFemaleUnmarried += 1;
+        }
+        if (age > 60) {
+          counts.elderly += 1;
+        }
+        if (age < 35 && ["workforce.marital_status.widow", "workforce.marital_status.widower"].includes(maritalStatus)) {
+          counts.widowUnder35 += 1;
+        }
+      });
 
-    return counts;
-  },
-  {
-    almost18: 0,
-    adultFemaleUnmarried: 0,
-    elderly: 0,
-    widowUnder35: 0,
-  },
-);
+      return counts;
+    },
+    {
+      almost18: 0,
+      adultFemaleUnmarried: 0,
+      elderly: 0,
+      widowUnder35: 0,
+    },
+  );
 
 const EisCoordinatorDashboardPage = () => {
   const classes = useStyles();
@@ -1655,7 +1634,7 @@ const EisCoordinatorDashboardPage = () => {
   const renderContent = () => {
     switch (selectedMenu) {
       case "dashboard":
-        return <Dashboard selectedMenu={selectedMenu}/>;
+        return <Dashboard selectedMenu={selectedMenu} />;
       case "pendingApplications":
         return <FiledApplications />;
       case "sentForVerificationApplications":
@@ -1695,7 +1674,7 @@ const EisCoordinatorDashboardPage = () => {
       case "beneficiaryNoaConfirmation":
         return <BeneficiaryNoaConfirmation />;
       default:
-        return <Dashboard selectedMenu={selectedMenu}/>;
+        return <Dashboard selectedMenu={selectedMenu} />;
     }
   };
 

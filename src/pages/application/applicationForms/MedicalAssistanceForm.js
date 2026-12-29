@@ -16,7 +16,9 @@ import {
   updateApplication,
   updateWorkforceEmployee,
   createApplicationMovement,
+  resetAllUploadState,
 } from "../../../actions";
+import { useDraftTempDocumentSync } from "../../../utils/draftTempDocumentHelper";
 import EmployeeAccountInfoForm from "../EmployeeAccountInfoForm";
 import { formatApplicationeGQL } from "../../../utils/format_gql";
 import { WORKFORCE_STATUS } from "../../../constants";
@@ -76,6 +78,7 @@ const MedicalAssistanceForm = ({
   const uploadFile = useSelector((state) => state.workforce.uploadFile);
   const uploadBankFile = useSelector((state) => state.workforce.uploadBankFile);
   const uploadDependentFile = useSelector((state) => state.workforce.uploadDependentFile);
+  useDraftTempDocumentSync(applicationId, parsedApplicationData);
   const classes = useStyles();
   const dispatch = useDispatch();
   const [expanded, setExpanded] = useState(0);
@@ -429,7 +432,7 @@ const MedicalAssistanceForm = ({
             if (parsedApplicationData?.id) {
               await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${parsedApplicationData?.id}"`]));
             } else {
-              await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeApplicationId(applicationId)}"`]));
+              await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeApplicationId(applicationId, parsedApplicationData)}"`]));
             }
           } finally {
             setIsNavigationBlocked(false);
@@ -477,6 +480,15 @@ const MedicalAssistanceForm = ({
 
   const handleSubmit = async () => {
     console.log({ tazwer: formData });
+    if (uploadDependentFile && uploadDependentFile.length > 0) {
+      await Promise.all(
+        uploadDependentFile.map((file) =>
+          dispatch(
+            createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document`),
+          ),
+        ),
+      );
+    }
     if (uploadBankFile) {
       await Promise.all(
         uploadBankFile.map((file) => {
@@ -488,9 +500,11 @@ const MedicalAssistanceForm = ({
     }
 
     await Promise.all(
-      uploadFile.map((file, index) => {
-        dispatch(createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId) }, `Created workforce document `));
-      }),
+      (uploadFile || []).map((file) =>
+        dispatch(
+          createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document `),
+        ),
+      ),
     );
 
     const submittedBy =
@@ -522,7 +536,8 @@ const MedicalAssistanceForm = ({
       //   toRoleId: 25,
       // };
       console.log("hello i am from submit", updateApplicationData);
-      dispatch(updateApplication(updateApplicationData, `update workforce application `));
+      await dispatch(updateApplication(updateApplicationData, `update workforce application `));
+      dispatch(resetAllUploadState());
       // dispatch(createApplicationMovement(createApplicationMovementData, `create workforce movement`));
     } catch (err) {
       console.error("Submit failed:", err);

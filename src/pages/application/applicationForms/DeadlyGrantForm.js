@@ -22,7 +22,9 @@ import {
   updateApplication,
   updateWorkforceEmployee,
   createApplicationMovement,
+  resetAllUploadState,
 } from "../../../actions";
+import { useDraftTempDocumentSync } from "../../../utils/draftTempDocumentHelper";
 import EmployeeAccountInfoForm from "../EmployeeAccountInfoForm";
 import { formatApplicationeGQL } from "../../../utils/format_gql";
 import { WORKFORCE_STATUS } from "../../../constants";
@@ -79,6 +81,7 @@ const DeadlyGrantForm = ({ workforceFactoryId, organizationType, selectedApplica
   const uploadFile = useSelector((state) => state.workforce.uploadFile);
   const uploadDependentFile = useSelector((state) => state.workforce.uploadDependentFile);
   const uploadBankFile = useSelector((state) => state.workforce.uploadBankFile);
+  useDraftTempDocumentSync(applicationId, parsedApplicationData);
   const classes = useStyles();
   const dispatch = useDispatch();
   const [expanded, setExpanded] = useState(0);
@@ -526,7 +529,7 @@ const DeadlyGrantForm = ({ workforceFactoryId, organizationType, selectedApplica
           if (parsedApplicationData?.id) {
             await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${parsedApplicationData?.id}"`]));
           } else {
-            await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeApplicationId(applicationId)}"`]));
+            await dispatch(fetchEmployeeDependent(modulesManager, [`workforceApplication_Id:"${safeApplicationId(applicationId, parsedApplicationData)}"`]));
           }
         } else {
           const updateApplicationData = {
@@ -608,6 +611,15 @@ const DeadlyGrantForm = ({ workforceFactoryId, organizationType, selectedApplica
   };
 
   const handleSubmit = async () => {
+    if (uploadDependentFile && uploadDependentFile.length > 0) {
+      await Promise.all(
+        uploadDependentFile.map((file) =>
+          dispatch(
+            createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document`),
+          ),
+        ),
+      );
+    }
     if (uploadBankFile) {
       await Promise.all( uploadBankFile.map((file) => {
         return dispatch(
@@ -615,11 +627,13 @@ const DeadlyGrantForm = ({ workforceFactoryId, organizationType, selectedApplica
         );
       }))
     }
-    await Promise.all(uploadFile.map((file, index) => {
-      dispatch(
-        createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document `),
-      );
-    }))
+    await Promise.all(
+      (uploadFile || []).map((file) =>
+        dispatch(
+          createWorkforceDocument({ ...file, workforceApplicationId: safeApplicationId(applicationId, parsedApplicationData) }, `Created workforce document `),
+        ),
+      ),
+    );
     const submittedBy =
       user_type === WORKFORCE_USER_TYPE.APPLICANT ? "applicant" : user_type === WORKFORCE_USER_TYPE.FACTORY_ADMIN ? "factory_admin" : "UNKNOWN";
     const updateApplicationData = {
@@ -655,7 +669,8 @@ const DeadlyGrantForm = ({ workforceFactoryId, organizationType, selectedApplica
       submittedBy,
     };
     console.log("hello i am from submit", updateApplicationData);
-    dispatch(updateApplication(updateApplicationData, `update workforce application `));
+    await dispatch(updateApplication(updateApplicationData, `update workforce application `));
+    dispatch(resetAllUploadState());
     // dispatch(createApplicationMovement(createApplicationMovementData, `create workforce movement`));
   };
 
