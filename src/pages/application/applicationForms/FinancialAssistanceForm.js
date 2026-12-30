@@ -90,6 +90,7 @@ const FinancialAssistanceForm = ({
   const modulesManager = useModulesManager();
   const { formatMessage } = useTranslations("workforce");
   const stepRef = useRef(null);
+  const hydratedDraftIdRef = useRef(null);
 
   const [alertMessage, setAlertMessage] = useState(false);
   const [dependentErr, setDependentErr] = useState(false);
@@ -232,6 +233,11 @@ const FinancialAssistanceForm = ({
     const isLoggedInApplicant = loggedId == safeDecodeId(employeeData?.relatedUser?.id);
     console.log({ isLoggedInApplicant });
     if (employeeData || parsedApplicationData) {
+      const draftId = parsedApplicationData?.id;
+      const alreadyHydratedDraft = Boolean(draftId && hydratedDraftIdRef.current === draftId);
+      if (draftId) {
+        hydratedDraftIdRef.current = draftId;
+      }
       // When employeeData is fetched, set it into the form state
       setFormData((prev) => ({
         ...prev,
@@ -294,12 +300,14 @@ const FinancialAssistanceForm = ({
                   prev.workforceApplicant?.presentAddress || parsedApplicationData?.applicantInfo?.presentAddress || employeeData?.presentAddress || "",
               },
         workforceEmployee: parsedApplicationData
-          ? {
-              // Replace with deceasedWorkerInfo data
-              ...parsedApplicationData.deceasedWorkerInfo,
-              // Retain the existing workforceEmployee id
-              id: prev.workforceEmployee?.id,
-            }
+          ? alreadyHydratedDraft
+            ? prev.workforceEmployee
+            : {
+                // Replace with deceasedWorkerInfo data
+                ...parsedApplicationData.deceasedWorkerInfo,
+                // Retain the existing workforceEmployee id
+                id: prev.workforceEmployee?.id,
+              }
           : user_type === WORKFORCE_USER_TYPE.FACTORY_ADMIN
             ? {
                 ...prev.workforceEmployee,
@@ -372,8 +380,9 @@ const FinancialAssistanceForm = ({
         employeeAccidentInfo: parsedApplicationData?.employeeAccidentInfo || employeeData?.employeeAccidentInfo || {},
         metadata: parsedApplicationData?.metadata || formData?.metadata || {},
         applicantInfo: parsedApplicationData?.applicantInfo || employeeData?.metadata || {},
-        deceasedWorkerInfo:
-          user_type === WORKFORCE_USER_TYPE.FACTORY_ADMIN
+        deceasedWorkerInfo: alreadyHydratedDraft
+          ? prev.deceasedWorkerInfo
+          : user_type === WORKFORCE_USER_TYPE.FACTORY_ADMIN
             ? {
                 ...prev.deceasedWorkerInfo,
                 nameEn: prev.deceasedWorkerInfo?.nameEn || parsedApplicationData?.deceasedWorkerInfo?.nameEn || employeeData?.firstNameEn || "",
@@ -770,7 +779,11 @@ const FinancialAssistanceForm = ({
               JSON.stringify(parsedApplicationData?.employeeDependentInfo).replace(/\\/g, "").replace(/"{/g, "{").replace(/}"/g, "}"),
             employeeAccidentInfo: JSON.stringify(formData?.employeeAccidentInfo) || JSON.stringify(parsedApplicationData?.employeeAccidentInfo),
             metadata: JSON.stringify(formData.metadata),
-            deceasedWorkerInfo: JSON.stringify(formData.deceasedWorkerInfo)
+            deceasedWorkerInfo: JSON.stringify(
+              formData?.workforceEmployee?.nameEn || formData?.workforceEmployee?.nameBn || formData?.workforceEmployee?.nid
+                ? formData.workforceEmployee
+                : formData.deceasedWorkerInfo || parsedApplicationData?.deceasedWorkerInfo || {},
+            )
               .replace(/\\/g, "")
               .replace(/"{/g, "{")
               .replace(/}"/g, "}")
